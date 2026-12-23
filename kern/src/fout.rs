@@ -83,6 +83,9 @@ pub enum Fout {
     #[error("Onverwachte waarde in de database: {0}")]
     OngeldigeOpslag(String),
 
+    #[error("De pdf kon niet worden gemaakt: {0}")]
+    Pdf(String),
+
     #[error("Interne fout: {0}. Start het programma opnieuw.")]
     Intern(String),
 }

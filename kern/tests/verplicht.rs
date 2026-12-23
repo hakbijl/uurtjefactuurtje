@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use kern::facturen::{self, Waarschuwing};
-use kern::{Fout, datum, geld, instellingen, klanten, omzet, weergave};
+use kern::{Fout, datum, geld, instellingen, klanten, omzet, pdf, weergave};
 
 #[test]
 fn t01_factuurtotaal() {
@@ -225,4 +225,37 @@ fn t08_momentopname() {
     let getoond = weergave::haal(&conn, id).unwrap();
     assert_eq!(getoond.klant.unwrap().adres, "Kerkstraat 5");
     assert_eq!(getoond.eigen.adres, "Dorpsstraat 1");
+}
+
+#[test]
+fn t09_pdf_tekens() {
+    let mut conn = database();
+    let klant = klant(&conn, "Koor De Lijster");
+    let omschrijving = "Repetitie #1 *extra* $5 @zaal";
+    let (id, _) = definitief(
+        &mut conn,
+        klant,
+        "10-03-2026",
+        &[(omschrijving, "1", "50,00")],
+    );
+    let tekst = pdf_tekst(&pdf::maak(&conn, id).unwrap());
+    assert!(tekst.contains(omschrijving), "{tekst}");
+}
+
+#[test]
+fn t10_pdf_vrijstelling() {
+    let mut conn = database();
+    let klant = klant(&conn, "Koor De Lijster");
+    let (id, _) = definitief(
+        &mut conn,
+        klant,
+        "10-03-2026",
+        &[("Pianoles", "3", "85,00")],
+    );
+    let vrijstelling = instellingen::lees(&conn).unwrap().vrijstellingstekst;
+    let tekst = pdf_tekst(&pdf::maak(&conn, id).unwrap());
+    assert!(tekst.contains(&vrijstelling), "{tekst}");
+    let rest = tekst.replace(&vrijstelling, "");
+    assert!(!rest.to_lowercase().contains("btw"), "{rest}");
+    assert!(!rest.contains('%'), "{rest}");
 }

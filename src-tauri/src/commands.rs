@@ -11,7 +11,7 @@ use kern::klanten::{self, Klant, KlantInvoer};
 use kern::kosten::{self, BonType, KostInvoer, KostenOverzicht};
 use kern::omzet::{self, KorOverzicht};
 use kern::weergave::{self, FactuurSamenvatting, FactuurWeergave, Filter};
-use kern::{Connection, Fout, datum};
+use kern::{Connection, Fout, datum, pdf};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -210,6 +210,38 @@ pub fn kost_wijzigen(staat: State<'_, Staat>, id: i64, invoer: KostInvoer) -> Re
 #[tauri::command]
 pub fn kost_verwijderen(staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
     kosten::verwijder(&*db(&staat)?, id)
+}
+
+/// Renders invoice `id` as a pdf and saves it where the user chooses. Returns the
+/// saved path, or `None` when the dialog is cancelled.
+#[tauri::command]
+pub async fn pdf_opslaan(
+    app: tauri::AppHandle,
+    staat: State<'_, Staat>,
+    id: i64,
+) -> Result<Option<String>, Fout> {
+    let (inhoud, naam) = {
+        let factuur = weergave::haal(&*db(&staat)?, id)?;
+        (pdf::render(&factuur)?, pdf::bestandsnaam(&factuur))
+    };
+    let Some(gekozen) = app
+        .dialog()
+        .file()
+        .set_title("Pdf opslaan")
+        .set_file_name(naam)
+        .add_filter("Pdf", &["pdf"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let pad = gekozen
+        .into_path()
+        .map_err(|fout| Fout::Intern(format!("onbruikbaar bestandspad: {fout}")))?;
+    std::fs::write(&pad, inhoud).map_err(|bron| Fout::Bestand {
+        pad: pad.clone(),
+        bron,
+    })?;
+    Ok(Some(pad.display().to_string()))
 }
 
 /// Lets the user pick a receipt file and stores it with the cost entry.

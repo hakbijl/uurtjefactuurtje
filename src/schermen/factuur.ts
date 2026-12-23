@@ -436,6 +436,11 @@ async function toonEditor(
         }
       }),
       knop("Definitief maken", "primair", maakDefinitief),
+      knop("Pdf opslaan…", "", async () => {
+        if ((await opslaan()) && id !== null) {
+          await pdfOpslaan(id, status);
+        }
+      }),
       verwijderen,
       status,
     ),
@@ -443,6 +448,18 @@ async function toonEditor(
   await bereken();
   if (factuur === null) {
     klantInvoer.focus();
+  }
+}
+
+/** Saves invoice `id` as a pdf through the save dialog and reports it in `status`. */
+async function pdfOpslaan(id: number, status: HTMLElement): Promise<void> {
+  try {
+    const pad = await api.pdfOpslaan(id);
+    if (pad !== null) {
+      status.textContent = `Pdf opgeslagen: ${pad}`;
+    }
+  } catch (fout) {
+    await toonFout("Pdf niet opgeslagen", fout);
   }
 }
 
@@ -465,6 +482,7 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
     ),
   );
 
+  const status = el("p", { class: "status", role: "status" });
   const acties = el("div", { class: "knoppen" });
   if (factuur.betaald_op === null) {
     acties.append(
@@ -518,6 +536,8 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
         nav.factuur(await api.crediteren(factuur.id));
       }
     }),
+    knop("Pdf opslaan…", "", () => pdfOpslaan(factuur.id, status)),
+    status,
   );
 
   inhoud.replaceChildren(

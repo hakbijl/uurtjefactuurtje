@@ -60,6 +60,7 @@ pub fn run() {
             commands::kost_toevoegen,
             commands::kost_wijzigen,
             commands::kost_verwijderen,
+            commands::pdf_opslaan,
             commands::bon_kiezen,
             commands::bon_bekijken,
             commands::bon_verwijderen,
