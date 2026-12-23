@@ -1,0 +1,84 @@
+//! Fixtures shared by the integration tests.
+// Each test binary uses a different subset of these helpers.
+#![allow(dead_code)]
+
+use kern::facturen::{self, ConceptInvoer, RegelInvoer};
+use kern::klanten::{self, KlantInvoer};
+use kern::{Connection, db, instellingen};
+
+/// In-memory database with complete own details.
+pub fn database() -> Connection {
+    let conn = db::open_in_geheugen().unwrap();
+    let mut invoer = instellingen::als_invoer(&instellingen::lees(&conn).unwrap());
+    invoer.bedrijfsnaam = "Muziekles Jansen".to_string();
+    invoer.adres = "Dorpsstraat 1".to_string();
+    invoer.postcode = "1234 AB".to_string();
+    invoer.plaats = "Ergens".to_string();
+    invoer.kvk = "12345678".to_string();
+    invoer.iban = "NL91 ABNA 0417 1643 00".to_string();
+    invoer.tenaamstelling = "J. Jansen".to_string();
+    instellingen::bewaar(&conn, &invoer).unwrap();
+    conn
+}
+
+pub fn klant(conn: &Connection, naam: &str) -> i64 {
+    klanten::voeg_toe(conn, &klant_invoer(naam, "Kerkstraat 5")).unwrap()
+}
+
+pub fn klant_invoer(naam: &str, adres: &str) -> KlantInvoer {
+    KlantInvoer {
+        naam: naam.to_string(),
+        tav: String::new(),
+        adres: adres.to_string(),
+        postcode: "5678 CD".to_string(),
+        plaats: "Elders".to_string(),
+        email: String::new(),
+    }
+}
+
+/// Concept input; `regels` are (description, quantity, unit price) as typed.
+pub fn concept_invoer(klant_id: i64, datum: &str, regels: &[(&str, &str, &str)]) -> ConceptInvoer {
+    ConceptInvoer {
+        klant_id: Some(klant_id),
+        factuurdatum: datum.to_string(),
+        leverdatum: datum.to_string(),
+        regels: regels
+            .iter()
+            .map(|(omschrijving, aantal, stukprijs)| RegelInvoer {
+                omschrijving: omschrijving.to_string(),
+                aantal: aantal.to_string(),
+                stukprijs: stukprijs.to_string(),
+            })
+            .collect(),
+    }
+}
+
+pub fn concept(
+    conn: &mut Connection,
+    klant_id: i64,
+    datum: &str,
+    regels: &[(&str, &str, &str)],
+) -> i64 {
+    facturen::maak_concept(conn, &concept_invoer(klant_id, datum, regels)).unwrap()
+}
+
+/// Final invoice without warnings; returns (id, number).
+pub fn definitief(
+    conn: &mut Connection,
+    klant_id: i64,
+    datum: &str,
+    regels: &[(&str, &str, &str)],
+) -> (i64, String) {
+    let id = concept(conn, klant_id, datum, regels);
+    let nummer = facturen::maak_definitief(conn, id, &[]).unwrap();
+    (id, nummer)
+}
+
+pub fn totaal_centen(conn: &Connection, id: i64) -> i64 {
+    conn.query_row(
+        "SELECT totaal_centen FROM facturen WHERE id = ?1",
+        [id],
+        |r| r.get(0),
+    )
+    .unwrap()
+}

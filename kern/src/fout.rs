@@ -2,6 +2,25 @@
 
 use std::path::PathBuf;
 
+use crate::facturen::Melding;
+
+/// A validation problem with one input field. `veld` identifies the field for the UI,
+/// e.g. "postcode" or "regels.2.aantal".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Veldfout {
+    pub veld: String,
+    pub melding: String,
+}
+
+impl Veldfout {
+    pub fn nieuw(veld: impl Into<String>, melding: impl Into<String>) -> Self {
+        Self {
+            veld: veld.into(),
+            melding: melding.into(),
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Fout {
     #[error("Databasefout: {0}")]
@@ -33,4 +52,50 @@ pub enum Fout {
         #[source]
         bron: std::io::Error,
     },
+
+    #[error("Controleer de invoer: {}", veldmeldingen(.0))]
+    Validatie(Vec<Veldfout>),
+
+    #[error("Deze factuur kan nog niet definitief worden. Ontbreekt: {}.", .0.join(", "))]
+    OntbrekendeGegevens(Vec<String>),
+
+    #[error("{}", waarschuwingen(.0))]
+    BevestigingNodig(Vec<Melding>),
+
+    #[error("Een definitieve factuur kan niet worden gewijzigd of verwijderd.")]
+    Onveranderlijk,
+
+    #[error("Dit kan alleen bij een definitieve factuur.")]
+    NietDefinitief,
+
+    #[error("{wat} bestaat niet (meer) (id {id}).")]
+    NietGevonden { wat: &'static str, id: i64 },
+
+    #[error(
+        "Deze klant staat op een factuur en kan niet worden verwijderd. \
+         Archiveer de klant in plaats daarvan."
+    )]
+    KlantInGebruik,
+
+    #[error(
+        "Het eerstvolgende factuurnummer voor {jaar} ligt vast, \
+         want er is al een definitieve factuur in dat jaar."
+    )]
+    NummerreeksVast { jaar: i32 },
+
+    #[error("Het bedrag is te groot.")]
+    TeGroot,
+
+    #[error("Onverwachte waarde in de database: {0}")]
+    OngeldigeOpslag(String),
+}
+
+fn veldmeldingen(fouten: &[Veldfout]) -> String {
+    let meldingen: Vec<&str> = fouten.iter().map(|f| f.melding.as_str()).collect();
+    meldingen.join(" ")
+}
+
+fn waarschuwingen(meldingen: &[Melding]) -> String {
+    let teksten: Vec<&str> = meldingen.iter().map(|m| m.tekst.as_str()).collect();
+    teksten.join(" ")
 }
