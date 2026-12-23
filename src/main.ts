@@ -17,7 +17,7 @@ const menu = vind("navigatie", HTMLElement);
 // Errors no screen handles itself are shown to the user, never swallowed.
 window.addEventListener("unhandledrejection", (gebeurtenis) => {
   gebeurtenis.preventDefault();
-  void toonFout(gebeurtenis.reason);
+  void toonFout("Dat lukte niet", gebeurtenis.reason);
 });
 
 const altijd = async (): Promise<boolean> => true;
@@ -69,7 +69,7 @@ menu.addEventListener("click", (gebeurtenis) => {
       void ga("kosten", () => toonKosten(inhoud));
       break;
     case "instellingen":
-      void ga("instellingen", () => toonInstellingen(inhoud, ""));
+      void ga("instellingen", () => toonInstellingen(inhoud, nav, ""));
       break;
   }
 });

@@ -364,7 +364,7 @@ async function toonEditor(
       return true;
     } catch (fout) {
       if (!toonVeldfouten(formulier, fout)) {
-        await toonFout(fout);
+        await toonFout("Factuur niet opgeslagen", fout);
       }
       return false;
     }
@@ -380,7 +380,7 @@ async function toonEditor(
     try {
       meldingen = await api.definitiefControleren(factuurId);
     } catch (fout) {
-      await toonFout(fout);
+      await toonFout("Nog niet definitief", fout);
       return;
     }
     const zeker = await bevestig(
@@ -400,7 +400,7 @@ async function toonEditor(
         meldingen.map((melding) => melding.soort),
       );
     } catch (fout) {
-      await toonFout(fout);
+      await toonFout("Nog niet definitief", fout);
       return;
     }
     nav.factuur(factuurId);
@@ -468,7 +468,7 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
   const acties = el("div", { class: "knoppen" });
   if (factuur.betaald_op === null) {
     acties.append(
-      knop("Markeren als betaald", "primair", async () => {
+      knop("Markeren als betaald…", "primair", async () => {
         const opgeslagen = await formulierDialoog(
           `Factuur ${nummer} betaald`,
           [veld("betaald_op", "Betaaldatum", await api.vandaag())],
@@ -479,7 +479,7 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
               return true;
             } catch (fout) {
               if (!toonVeldfouten(formulier, fout)) {
-                await toonFout(fout);
+                await toonFout("Betaaldatum niet opgeslagen", fout);
               }
               return false;
             }

@@ -16,22 +16,77 @@
 }
 
 :root {
+  /* Light colours; all text pairs are at least 4.5:1, field borders at least 3:1. */
+  color-scheme: light dark;
   --tekst: #1d2329;
   --zacht: #5b6670;
   --rand: #d5dade;
+  --lijn: #eceff1;
+  --veldrand: #7d868e;
   --vlak: #ffffff;
+  --vlak-zacht: #f7f9fa;
+  --druk-vlak: #e6e9ec;
   --achtergrond: #f4f5f6;
+  --label-vlak: #e6e9ec;
+  --keuze-vlak: #e8f0f6;
   --accent: #1f5f8b;
+  --accent-vlak: #1f5f8b;
   --accent-donker: #174a6d;
+  --op-accent: #ffffff;
+  --gekozen-vlak: #1d2329;
+  --gekozen-tekst: #ffffff;
   --gevaar: #b3261e;
   --let-op: #8a5a00;
   --let-op-vlak: #fff4d6;
+  --let-op-rand: #e0b44a;
   --goed: #2e6b3a;
+  --nav-vlak: #1d2329;
+  --nav-tekst: #d8dde2;
+  --nav-hover: #2b343c;
+  --nav-actief: #3a4651;
+  --nav-merk: #ffffff;
+  --schaduw: rgb(0 0 0 / 12%);
+  --dialoogschaduw: rgb(0 0 0 / 25%);
+  --scherm: rgb(20 25 30 / 45%);
   font-family: "Inter", system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.45;
   color: var(--tekst);
   background: var(--achtergrond);
+}
+
+/* Dark colours follow the system setting; the app has no appearance setting of its own. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tekst: #e6e9ec;
+    --zacht: #a3adb6;
+    --rand: #3a434c;
+    --lijn: #2c343b;
+    --veldrand: #76818b;
+    --vlak: #1f262c;
+    --vlak-zacht: #252d34;
+    --druk-vlak: #2f3840;
+    --achtergrond: #161b20;
+    --label-vlak: #2f3840;
+    --keuze-vlak: #263a4a;
+    --accent: #7cb8e4;
+    --accent-vlak: #2a6d9c;
+    --accent-donker: #24618a;
+    --gekozen-vlak: #e6e9ec;
+    --gekozen-tekst: #161b20;
+    --gevaar: #ff8a80;
+    --let-op: #f0c264;
+    --let-op-vlak: #2e2614;
+    --let-op-rand: #7a5d1c;
+    --goed: #7fcf8e;
+    --nav-vlak: #0f1316;
+    --nav-tekst: #c9d0d6;
+    --nav-hover: #1f262c;
+    --nav-actief: #2c353d;
+    --schaduw: rgb(0 0 0 / 45%);
+    --dialoogschaduw: rgb(0 0 0 / 60%);
+    --scherm: rgb(0 0 0 / 60%);
+  }
 }
 
 * {
@@ -50,12 +105,12 @@ body {
   flex-direction: column;
   gap: 0.25rem;
   padding: 1rem 0.75rem;
-  background: #1d2329;
+  background: var(--nav-vlak);
   min-width: 11rem;
 }
 
 #navigatie .merk {
-  color: #fff;
+  color: var(--nav-merk);
   font-weight: 700;
   padding: 0.25rem 0.75rem 1rem;
 }
@@ -66,18 +121,19 @@ body {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #d8dde2;
+  color: var(--nav-tekst);
   font: inherit;
   cursor: pointer;
 }
 
 #navigatie button:hover {
-  background: #2b343c;
+  background: var(--nav-hover);
 }
 
+#navigatie button:active,
 #navigatie button[aria-current="true"] {
-  background: #3a4651;
-  color: #fff;
+  background: var(--nav-actief);
+  color: var(--nav-merk);
 }
 
 #inhoud {
@@ -146,7 +202,7 @@ td.fout {
   display: inline-block;
   padding: 0 0.4rem;
   border-radius: 3px;
-  background: #e6e9ec;
+  background: var(--label-vlak);
   color: var(--zacht);
   font-size: 0.8rem;
 }
@@ -163,7 +219,12 @@ button {
 }
 
 button:hover {
-  border-color: #aab3ba;
+  border-color: var(--veldrand);
+}
+
+/* Press state, so a click is felt before the result appears. */
+button:active:not(:disabled) {
+  background: var(--druk-vlak);
 }
 
 button:disabled {
@@ -172,13 +233,15 @@ button:disabled {
 }
 
 button.primair {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--accent-vlak);
+  border-color: var(--accent-vlak);
+  color: var(--op-accent);
 }
 
-button.primair:hover {
+button.primair:hover,
+button.primair:active:not(:disabled) {
   background: var(--accent-donker);
+  border-color: var(--accent-donker);
 }
 
 button.gevaar {
@@ -190,7 +253,8 @@ button.klein {
   font-size: 0.9rem;
 }
 
-button.link {
+button.link,
+button.link:active:not(:disabled) {
   border: 0;
   padding: 0;
   background: none;
@@ -198,7 +262,8 @@ button.link {
   text-decoration: underline;
 }
 
-button.verwijder {
+button.verwijder,
+button.verwijder:active:not(:disabled) {
   border: 0;
   background: none;
   color: var(--zacht);
@@ -247,7 +312,7 @@ textarea,
 select {
   font: inherit;
   padding: 0.4rem 0.55rem;
-  border: 1px solid var(--rand);
+  border: 1px solid var(--veldrand);
   border-radius: 4px;
   background: var(--vlak);
   color: inherit;
@@ -256,6 +321,11 @@ select {
 
 textarea {
   resize: vertical;
+}
+
+::placeholder {
+  color: var(--zacht);
+  opacity: 1;
 }
 
 select {
@@ -290,6 +360,7 @@ fieldset {
 }
 
 legend {
+  padding: 0;
   font-weight: 700;
   font-size: 1.05rem;
   margin-bottom: 0.5rem;
@@ -333,7 +404,7 @@ th,
 td {
   text-align: left;
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid #eceff1;
+  border-bottom: 1px solid var(--lijn);
   vertical-align: middle;
 }
 
@@ -350,12 +421,16 @@ th {
   white-space: nowrap;
 }
 
+td.datum {
+  white-space: nowrap;
+}
+
 tr.klikbaar {
   cursor: pointer;
 }
 
 tr.klikbaar:hover {
-  background: #f7f9fa;
+  background: var(--vlak-zacht);
 }
 
 td.leeg {
@@ -393,7 +468,7 @@ td.status.concept {
 }
 
 .omzet.let-op {
-  border-color: #e0b44a;
+  border-color: var(--let-op-rand);
   background: var(--let-op-vlak);
 }
 
@@ -422,9 +497,9 @@ td.status.concept {
 }
 
 button.filter[aria-pressed="true"] {
-  background: var(--tekst);
-  border-color: var(--tekst);
-  color: #fff;
+  background: var(--gekozen-vlak);
+  border-color: var(--gekozen-vlak);
+  color: var(--gekozen-tekst);
 }
 
 /* Invoice editor and view */
@@ -472,7 +547,8 @@ table.regels th.knopkolom {
   width: 2.75rem;
 }
 
-table.regels td {
+/* Tighter cells around inputs only; read-only cells keep the header's padding. */
+table.regels td:has(input) {
   padding: 0.35rem 0.5rem;
 }
 
@@ -530,7 +606,7 @@ table.regels td.getal input {
   background: var(--vlak);
   border: 1px solid var(--rand);
   border-radius: 4px;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  box-shadow: 0 4px 12px var(--schaduw);
   max-height: 16rem;
   overflow-y: auto;
 }
@@ -545,7 +621,7 @@ table.regels td.getal input {
 
 .keuzelijst li[aria-selected="true"],
 .keuzelijst li:hover {
-  background: #e8f0f6;
+  background: var(--keuze-vlak);
 }
 
 .keuzelijst .detail {
@@ -556,18 +632,65 @@ table.regels td.getal input {
 /* Dialogs */
 dialog {
   color: var(--tekst);
+  background: var(--vlak);
   border: 0;
   border-radius: 8px;
   padding: 1.25rem 1.5rem;
   max-width: 32rem;
   width: calc(100% - 2rem);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+  box-shadow: 0 10px 30px var(--dialoogschaduw);
 }
 
 dialog::backdrop {
-  background: rgb(20 25 30 / 45%);
+  background: var(--scherm);
 }
 
 dialog .knoppen {
   justify-content: flex-end;
+}
+
+/* Narrow windows and large zoom (Ctrl + plus): menu on top, fields stacked. */
+@media (max-width: 760px) {
+  body {
+    flex-direction: column;
+  }
+
+  #navigatie {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+    padding: 0.5rem;
+  }
+
+  #navigatie .merk {
+    padding: 0.25rem 0.75rem;
+  }
+
+  #inhoud {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .kop,
+  .naast {
+    flex-wrap: wrap;
+  }
+
+  .naast {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .naast > * {
+    width: 100%;
+  }
+
+  table.regels th.getal,
+  table.regels th.bedrag {
+    width: 5.5rem;
+  }
+
+  .datums {
+    max-width: none;
+  }
 }

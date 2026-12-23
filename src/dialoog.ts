@@ -55,8 +55,9 @@ export async function meld(titel: string, tekst: string): Promise<void> {
   await kies(titel, [el("p", {}, tekst)], [{ tekst: "OK", klasse: "primair", waarde: "ok" }]);
 }
 
-export function toonFout(fout: unknown): Promise<void> {
-  return meld("Dat lukte niet", foutMelding(fout));
+/** Shows an error; `titel` says what did not happen, e.g. "Instellingen niet opgeslagen". */
+export function toonFout(titel: string, fout: unknown): Promise<void> {
+  return meld(titel, foutMelding(fout));
 }
 
 /**

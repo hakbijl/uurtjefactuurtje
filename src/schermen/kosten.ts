@@ -2,7 +2,7 @@
 
 import type { Kost, KostInvoer } from "../api";
 import { api, foutMelding } from "../api";
-import { bevestig, formulierDialoog } from "../dialoog";
+import { bevestig, formulierDialoog, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
 import { toonVeldfouten, veld, waarde } from "../formulier";
 
@@ -16,7 +16,7 @@ export async function toonKosten(inhoud: HTMLElement): Promise<void> {
   const overzicht = await api.kostenOverzicht(jaar);
   const opnieuw = (): Promise<void> => toonKosten(inhoud);
 
-  const nieuw = knop("Nieuwe kosten", "primair", async () => {
+  const nieuw = knop("Nieuwe kosten…", "primair", async () => {
     const begin: KostInvoer = { datum: await api.vandaag(), omschrijving: "", bedrag: "" };
     const opgeslagen = await kostDialoog("Nieuwe kosten", begin, async (invoer) => {
       gekozenJaar = await api.kostToevoegen(invoer);
@@ -43,7 +43,11 @@ export async function toonKosten(inhoud: HTMLElement): Promise<void> {
       el(
         "tr",
         {},
-        el("td", { colspan: "5", class: "leeg" }, `Geen kosten in ${jaar}.`),
+        el(
+          "td",
+          { colspan: "5", class: "leeg" },
+          `Geen kosten in ${jaar}. Kies Nieuwe kosten om kosten toe te voegen.`,
+        ),
       ),
     );
   }
@@ -82,15 +86,23 @@ function kostRij(kost: Kost, opnieuw: () => Promise<void>): HTMLTableRowElement 
   const bon = el("td", { class: "bon" });
   if (kost.bon === null) {
     bon.append(
-      knop("Bon toevoegen", "klein", async () => {
-        if ((await api.bonKiezen(kost.id)) !== null) {
-          await opnieuw();
+      knop("Bon toevoegen…", "klein", async () => {
+        try {
+          if ((await api.bonKiezen(kost.id)) === null) {
+            return;
+          }
+        } catch (fout) {
+          await toonFout("Bon niet toegevoegd", fout);
+          return;
         }
+        await opnieuw();
       }),
     );
   } else {
     bon.append(
-      knop("Bekijken", "klein", () => api.bonBekijken(kost.id)),
+      knop("Bekijken", "klein", () =>
+        api.bonBekijken(kost.id).catch((fout: unknown) => toonFout("Bon niet geopend", fout)),
+      ),
       knop("Bon verwijderen", "klein", async () => {
         const zeker = await bevestig(
           "Bon verwijderen?",
@@ -107,7 +119,7 @@ function kostRij(kost: Kost, opnieuw: () => Promise<void>): HTMLTableRowElement 
   const acties = el(
     "td",
     { class: "acties" },
-    knop("Wijzigen", "klein", async () => {
+    knop("Wijzigen…", "klein", async () => {
       const begin: KostInvoer = {
         datum: kost.datum,
         omschrijving: kost.omschrijving,
@@ -137,7 +149,7 @@ function kostRij(kost: Kost, opnieuw: () => Promise<void>): HTMLTableRowElement 
   return el(
     "tr",
     {},
-    el("td", {}, kost.datum),
+    el("td", { class: "datum" }, kost.datum),
     el("td", {}, kost.omschrijving),
     el("td", { class: "bedrag" }, kost.bedrag),
     bon,

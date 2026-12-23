@@ -12,7 +12,7 @@ export async function toonKlanten(inhoud: HTMLElement): Promise<void> {
   const klanten = await api.klantenLijst();
   const opnieuw = (): Promise<void> => toonKlanten(inhoud);
 
-  const nieuw = knop("Nieuwe klant", "primair", async () => {
+  const nieuw = knop("Nieuwe klant…", "primair", async () => {
     const opgeslagen = await klantDialoog("Nieuwe klant", legeKlant(""), async (invoer) => {
       await api.klantToevoegen(invoer);
     });
@@ -82,7 +82,7 @@ function klantRij(klant: Klant, opnieuw: () => Promise<void>): HTMLTableRowEleme
   const acties = el(
     "td",
     { class: "acties" },
-    knop("Wijzigen", "klein", async () => {
+    knop("Wijzigen…", "klein", async () => {
       const opgeslagen = await klantDialoog("Klant wijzigen", klant, (invoer) =>
         api.klantWijzigen(klant.id, invoer),
       );

@@ -1,24 +1,45 @@
 // Instellingen: own details, invoice settings, logo, next invoice number, data file.
 
-import type { InstellingenInvoer, LogoType } from "../api";
+import type { InstellingenInvoer } from "../api";
 import { api } from "../api";
-import { toonFout } from "../dialoog";
+import { bevestig, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
 import { tekstvak, toonVeldfouten, veld, waarde } from "../formulier";
+import type { Navigatie } from "../navigatie";
 
 /** Shows the settings; `melding` is a status line under the save button, e.g. "Opgeslagen." */
-export async function toonInstellingen(inhoud: HTMLElement, melding: string): Promise<void> {
+export async function toonInstellingen(
+  inhoud: HTMLElement,
+  nav: Navigatie,
+  melding: string,
+): Promise<void> {
   const [formulier, pad, jaar] = await Promise.all([
     api.instellingenLezen(),
     api.databasePad(),
     api.ditJaar(),
   ]);
-  const opnieuw = (): Promise<void> => toonInstellingen(inhoud, "");
+  let gewijzigd = false;
+  nav.bewaakVerlaten(
+    async () =>
+      !gewijzigd ||
+      bevestig(
+        "Wijzigingen niet opgeslagen",
+        ["Je wijzigingen in de instellingen zijn nog niet opgeslagen. Wil je verder zonder op te slaan?"],
+        "Verder zonder opslaan",
+      ),
+  );
+  const gegevens = gegevensFormulier(formulier.invoer, melding, () =>
+    toonInstellingen(inhoud, nav, "Opgeslagen."),
+  );
+  gegevens.addEventListener("input", () => {
+    gewijzigd = true;
+  });
+  // The other sections refresh only themselves, so unsaved details above stay.
   inhoud.replaceChildren(
     el("header", { class: "kop" }, el("h1", {}, "Instellingen")),
-    gegevensFormulier(formulier.invoer, melding, () => toonInstellingen(inhoud, "Opgeslagen.")),
-    logoSectie(formulier.logo, opnieuw),
-    await nummeringSectie(jaar, opnieuw),
+    gegevens,
+    await logoSectie(),
+    await nummeringSectie(jaar),
     el(
       "section",
       { class: "blok" },
@@ -110,7 +131,7 @@ function gegevensFormulier(
       .then(opgeslagen)
       .catch((fout: unknown) => {
         if (!toonVeldfouten(formulier, fout)) {
-          return toonFout(fout);
+          return toonFout("Instellingen niet opgeslagen", fout);
         }
         return undefined;
       });
@@ -121,7 +142,11 @@ function gegevensFormulier(
   return formulier;
 }
 
-function logoSectie(logo: LogoType | null, opnieuw: () => Promise<void>): HTMLElement {
+async function logoSectie(): Promise<HTMLElement> {
+  const { logo } = await api.instellingenLezen();
+  const ververs = async (): Promise<void> => {
+    sectie.replaceWith(await logoSectie());
+  };
   const sectie = el(
     "section",
     { class: "blok" },
@@ -138,17 +163,22 @@ function logoSectie(logo: LogoType | null, opnieuw: () => Promise<void>): HTMLEl
     "div",
     { class: "knoppen" },
     knop(logo === null ? "Logo kiezen…" : "Ander logo kiezen…", "", async () => {
-      const gekozen = await api.logoKiezen();
-      if (gekozen !== null) {
-        await opnieuw();
+      try {
+        if ((await api.logoKiezen()) === null) {
+          return;
+        }
+      } catch (fout) {
+        await toonFout("Logo niet ingesteld", fout);
+        return;
       }
+      await ververs();
     }),
   );
   if (logo !== null) {
     knoppen.append(
       knop("Logo verwijderen", "gevaar", async () => {
         await api.logoVerwijderen();
-        await opnieuw();
+        await ververs();
       }),
     );
   }
@@ -156,8 +186,11 @@ function logoSectie(logo: LogoType | null, opnieuw: () => Promise<void>): HTMLEl
   return sectie;
 }
 
-async function nummeringSectie(jaar: number, opnieuw: () => Promise<void>): Promise<HTMLElement> {
+async function nummeringSectie(jaar: number): Promise<HTMLElement> {
   const reeks = await api.nummerreeksLezen(jaar);
+  const ververs = async (): Promise<void> => {
+    sectie.replaceWith(await nummeringSectie(jaar));
+  };
   const sectie = el(
     "section",
     { class: "blok" },
@@ -184,10 +217,10 @@ async function nummeringSectie(jaar: number, opnieuw: () => Promise<void>): Prom
     gebeurtenis.preventDefault();
     void api
       .nummerreeksInstellen(reeks.jaar, waarde(formulier, "volgend_nummer"))
-      .then(opnieuw)
+      .then(ververs)
       .catch((fout: unknown) => {
         if (!toonVeldfouten(formulier, fout)) {
-          return toonFout(fout);
+          return toonFout("Nummer niet ingesteld", fout);
         }
         return undefined;
       });

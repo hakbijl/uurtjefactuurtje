@@ -96,7 +96,7 @@ function factuurTabel(facturen: FactuurSamenvatting[], nav: Navigatie): HTMLTabl
       "tr",
       { class: "klikbaar" },
       nummer,
-      el("td", {}, factuur.datum),
+      el("td", { class: "datum" }, factuur.datum),
       el("td", {}, factuur.klant),
       el("td", { class: "bedrag" }, factuur.totaal),
       el("td", { class: `status ${factuur.status}` }, factuur.status_tekst),
