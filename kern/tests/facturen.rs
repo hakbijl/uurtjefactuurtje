@@ -11,6 +11,10 @@ fn ontbrekende_gegevens_blokkeren_definitief_maken() {
     let mut conn = db::open_in_geheugen().unwrap();
     let klant_id = klant(&conn, "Koor De Lijster");
     let id = concept(&mut conn, klant_id, "10-03-2026", &[]);
+    assert!(matches!(
+        facturen::controleer_definitief(&conn, id),
+        Err(Fout::OntbrekendeGegevens(_))
+    ));
     let Err(Fout::OntbrekendeGegevens(ontbrekend)) = facturen::maak_definitief(&mut conn, id, &[])
     else {
         panic!("expected missing details");
@@ -25,6 +29,12 @@ fn eerdere_datum_vraagt_bevestiging() {
     let klant_id = klant(&conn, "Koor De Lijster");
     definitief(&mut conn, klant_id, "10-03-2026", &[("Les", "1", "40")]);
     let id = concept(&mut conn, klant_id, "05-03-2026", &[("Les", "1", "40")]);
+    let gecontroleerd = facturen::controleer_definitief(&conn, id).unwrap();
+    assert_eq!(gecontroleerd[0].soort, Waarschuwing::EerdereDatum);
+    assert_eq!(
+        facturen::status(&conn, id).unwrap(),
+        facturen::Status::Concept
+    );
     let Err(Fout::BevestigingNodig(meldingen)) = facturen::maak_definitief(&mut conn, id, &[])
     else {
         panic!("expected a request for confirmation");

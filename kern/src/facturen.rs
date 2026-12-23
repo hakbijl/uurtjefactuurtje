@@ -211,30 +211,30 @@ pub fn verwijder_concept(conn: &Connection, id: i64) -> Result<(), Fout> {
     Ok(())
 }
 
-/// Makes a concept final: checks the required details, asks for confirmation of
-/// warnings not listed in `bevestigd`, assigns the next number of the invoice year and
-/// fixes a snapshot of the client and own details. All in one transaction.
-/// Returns the assigned number, e.g. "2026-001".
-pub fn maak_definitief(
-    conn: &mut Connection,
-    id: i64,
-    bevestigd: &[Waarschuwing],
-) -> Result<String, Fout> {
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    vereis_concept(&tx, id)?;
-    let (klant_id, factuurdatum): (Option<i64>, String) = tx.query_row(
+/// A concept that has all required details, with what finalising it needs.
+struct Voorbereiding {
+    factuurdatum: NaiveDate,
+    vervaldatum: NaiveDate,
+    totaal: i64,
+    meldingen: Vec<Melding>,
+}
+
+/// Checks the required details of a concept and collects its warnings.
+fn bereid_definitief_voor(conn: &Connection, id: i64) -> Result<Voorbereiding, Fout> {
+    vereis_concept(conn, id)?;
+    let (klant_id, factuurdatum): (Option<i64>, String) = conn.query_row(
         "SELECT klant_id, factuurdatum FROM facturen WHERE id = ?1",
         [id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let factuurdatum = datum::van_db(&factuurdatum)?;
-    let regels = lees_regels(&tx, id)?;
-    let instellingen = instellingen::lees(&tx)?;
+    let regels = lees_regels(conn, id)?;
+    let instellingen = instellingen::lees(conn)?;
 
     let mut ontbrekend = instellingen::ontbrekend_voor_factuur(&instellingen);
     match klant_id {
         Some(klant_id) => ontbrekend.extend(klanten::ontbrekend_voor_factuur(&klanten::haal(
-            &tx, klant_id,
+            conn, klant_id,
         )?)),
         None => ontbrekend.push("een klant".to_string()),
     }
@@ -246,11 +246,40 @@ pub fn maak_definitief(
     }
 
     let totaal = geld::som(regels.iter().map(|r| r.regeltotaal_centen))?;
-    let onbevestigd: Vec<Melding> =
-        waarschuwingen(&tx, factuurdatum, totaal, instellingen.kor_grens_centen)?
-            .into_iter()
-            .filter(|melding| !bevestigd.contains(&melding.soort))
-            .collect();
+    Ok(Voorbereiding {
+        factuurdatum,
+        vervaldatum: datum::plus_dagen(factuurdatum, instellingen.betaaltermijn_dagen)?,
+        totaal,
+        meldingen: waarschuwingen(conn, factuurdatum, totaal, instellingen.kor_grens_centen)?,
+    })
+}
+
+/// Checks whether a concept can be made final, without changing anything. Fails when
+/// a required detail is missing; otherwise returns the warnings the user must confirm.
+pub fn controleer_definitief(conn: &Connection, id: i64) -> Result<Vec<Melding>, Fout> {
+    Ok(bereid_definitief_voor(conn, id)?.meldingen)
+}
+
+/// Makes a concept final: checks the required details, asks for confirmation of
+/// warnings not listed in `bevestigd`, assigns the next number of the invoice year and
+/// fixes a snapshot of the client and own details. All in one transaction.
+/// Returns the assigned number, e.g. "2026-001".
+pub fn maak_definitief(
+    conn: &mut Connection,
+    id: i64,
+    bevestigd: &[Waarschuwing],
+) -> Result<String, Fout> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let Voorbereiding {
+        factuurdatum,
+        vervaldatum,
+        totaal,
+        meldingen,
+    } = bereid_definitief_voor(&tx, id)?;
+    let onbevestigd: Vec<Melding> = meldingen
+        .into_iter()
+        .filter(|melding| !bevestigd.contains(&melding.soort))
+        .collect();
     if !onbevestigd.is_empty() {
         return Err(Fout::BevestigingNodig(onbevestigd));
     }
@@ -263,7 +292,6 @@ pub fn maak_definitief(
          ON CONFLICT (jaar) DO UPDATE SET volgende = excluded.volgende",
         params![jaar, volgnummer + 1],
     )?;
-    let vervaldatum = datum::plus_dagen(factuurdatum, instellingen.betaaltermijn_dagen)?;
     let gewijzigd = tx.execute(
         "UPDATE facturen SET
              status = 'definitief', nummer = ?1, vervaldatum = ?2, totaal_centen = ?3,

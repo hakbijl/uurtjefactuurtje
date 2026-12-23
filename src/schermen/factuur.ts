@@ -1,7 +1,7 @@
 // One invoice: an editor for a concept, a read-only view with actions for a final invoice.
 
-import type { Adres, ConceptInvoer, FactuurWeergave, Klant, RegelInvoer } from "../api";
-import { api, isFoutData } from "../api";
+import type { Adres, ConceptInvoer, FactuurWeergave, Klant, Melding, RegelInvoer } from "../api";
+import { api } from "../api";
 import type { Optie } from "../autocomplete";
 import { combobox } from "../autocomplete";
 import { bevestig, formulierDialoog, toonFout } from "../dialoog";
@@ -375,38 +375,33 @@ async function toonEditor(
       return;
     }
     const factuurId = id;
+    // Missing details are reported before anything is asked.
+    let meldingen: Melding[];
+    try {
+      meldingen = await api.definitiefControleren(factuurId);
+    } catch (fout) {
+      await toonFout(fout);
+      return;
+    }
     const zeker = await bevestig(
-      "Factuur definitief maken?",
-      ["De factuur krijgt een factuurnummer. Daarna kun je hem niet meer wijzigen of verwijderen."],
-      "Definitief maken",
+      meldingen.length === 0 ? "Factuur definitief maken?" : "Let op",
+      [
+        ...meldingen.map((melding) => melding.tekst),
+        "De factuur krijgt een factuurnummer. Daarna kun je hem niet meer wijzigen of verwijderen.",
+      ],
+      meldingen.length === 0 ? "Definitief maken" : "Toch definitief maken",
     );
     if (!zeker) {
       return;
     }
     try {
-      await api.definitiefMaken(factuurId, []);
-    } catch (fout) {
-      if (!isFoutData(fout) || fout.soort !== "bevestiging_nodig") {
-        await toonFout(fout);
-        return;
-      }
-      const toch = await bevestig(
-        "Let op",
-        fout.waarschuwingen.map((melding) => melding.tekst),
-        "Toch definitief maken",
+      await api.definitiefMaken(
+        factuurId,
+        meldingen.map((melding) => melding.soort),
       );
-      if (!toch) {
-        return;
-      }
-      try {
-        await api.definitiefMaken(
-          factuurId,
-          fout.waarschuwingen.map((melding) => melding.soort),
-        );
-      } catch (tweede) {
-        await toonFout(tweede);
-        return;
-      }
+    } catch (fout) {
+      await toonFout(fout);
+      return;
     }
     nav.factuur(factuurId);
   };

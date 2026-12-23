@@ -11,7 +11,10 @@ use crate::Fout;
 pub const APPLICATION_ID: i32 = 0x5546_4654;
 
 /// Schema migrations; the migration at index `i` brings the schema to version `i + 1`.
-const MIGRATIES: &[&str] = &[include_str!("../migraties/001_init.sql")];
+const MIGRATIES: &[&str] = &[
+    include_str!("../migraties/001_init.sql"),
+    include_str!("../migraties/002_kosten.sql"),
+];
 
 /// Schema version written by this program.
 pub fn laatste_schemaversie() -> i64 {
@@ -82,7 +85,8 @@ fn migreer_met(conn: &mut Connection, kopiemap: &Path, migraties: &[&str]) -> Re
     }
     for (index, sql) in migraties.iter().enumerate().skip(huidig as usize) {
         let doel = index as i64 + 1;
-        if doel > 1 {
+        // A database created just now holds no data worth copying.
+        if huidig > 0 {
             maak_kopie(conn, kopiemap, &format!("voor-migratie-naar-v{doel}"))?;
         }
         pas_toe(conn, doel, sql)?;
@@ -192,14 +196,15 @@ mod tests {
         }
 
         let mut conn = Connection::open(&pad).unwrap();
-        let migraties = [MIGRATIES[0], "CREATE TABLE extra (x INTEGER);"];
+        let mut migraties = MIGRATIES.to_vec();
+        migraties.push("CREATE TABLE extra (x INTEGER);");
         migreer_met(&mut conn, &kopiemap, &migraties).unwrap();
-        assert_eq!(schemaversie(&conn).unwrap(), 2);
+        assert_eq!(schemaversie(&conn).unwrap(), laatste_schemaversie() + 1);
 
         let kopieen = bestanden_in(&kopiemap);
         assert_eq!(kopieen.len(), 1);
         let kopie = Connection::open(&kopieen[0]).unwrap();
-        assert_eq!(schemaversie(&kopie).unwrap(), 1);
+        assert_eq!(schemaversie(&kopie).unwrap(), laatste_schemaversie());
         let klanten: i64 = kopie
             .query_row("SELECT count(*) FROM klanten", [], |r| r.get(0))
             .unwrap();

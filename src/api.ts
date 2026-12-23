@@ -159,6 +159,29 @@ export interface KorOverzicht {
   waarschuwing: boolean;
 }
 
+export type BonType = "pdf" | "jpg" | "png";
+
+export interface KostInvoer {
+  datum: string;
+  omschrijving: string;
+  bedrag: string;
+}
+
+export interface Kost {
+  id: number;
+  datum: string;
+  omschrijving: string;
+  bedrag: string;
+  bedrag_invoer: string;
+  bon: BonType | null;
+}
+
+export interface KostenOverzicht {
+  jaar: number;
+  kosten: Kost[];
+  totaal: string;
+}
+
 export const api = {
   databasePad: () => invoke<string>("database_pad"),
   vandaag: () => invoke<string>("vandaag"),
@@ -191,6 +214,7 @@ export const api = {
   conceptWijzigen: (id: number, invoer: ConceptInvoer) =>
     invoke<void>("concept_wijzigen", { id, invoer }),
   conceptVerwijderen: (id: number) => invoke<void>("concept_verwijderen", { id }),
+  definitiefControleren: (id: number) => invoke<Melding[]>("definitief_controleren", { id }),
   definitiefMaken: (id: number, bevestigd: Waarschuwing[]) =>
     invoke<string>("definitief_maken", { id, bevestigd }),
   crediteren: (id: number) => invoke<number>("crediteren", { id }),
@@ -198,4 +222,14 @@ export const api = {
     invoke<void>("betaald_markeren", { id, datum }),
   betalingOngedaan: (id: number) => invoke<void>("betaling_ongedaan", { id }),
   regelSuggesties: (tekst: string) => invoke<Suggestie[]>("regel_suggesties", { tekst }),
+
+  kostenOverzicht: (jaar: number) => invoke<KostenOverzicht>("kosten_overzicht", { jaar }),
+  kostenJaren: () => invoke<number[]>("kosten_jaren"),
+  kostToevoegen: (invoer: KostInvoer) => invoke<number>("kost_toevoegen", { invoer }),
+  kostWijzigen: (id: number, invoer: KostInvoer) =>
+    invoke<number>("kost_wijzigen", { id, invoer }),
+  kostVerwijderen: (id: number) => invoke<void>("kost_verwijderen", { id }),
+  bonKiezen: (id: number) => invoke<BonType | null>("bon_kiezen", { id }),
+  bonBekijken: (id: number) => invoke<void>("bon_bekijken", { id }),
+  bonVerwijderen: (id: number) => invoke<void>("bon_verwijderen", { id }),
 };

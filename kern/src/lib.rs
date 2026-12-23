@@ -8,6 +8,7 @@ pub mod fout;
 pub mod geld;
 pub mod instellingen;
 pub mod klanten;
+pub mod kosten;
 pub mod omzet;
 pub mod validatie;
 pub mod weergave;

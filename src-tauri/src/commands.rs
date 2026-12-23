@@ -4,15 +4,17 @@
 use std::sync::MutexGuard;
 
 use kern::facturen::{
-    self, Berekening, ConceptInvoer, Nummerreeks, RegelInvoer, Suggestie, Waarschuwing,
+    self, Berekening, ConceptInvoer, Melding, Nummerreeks, RegelInvoer, Suggestie, Waarschuwing,
 };
 use kern::instellingen::{self, Formulier, InstellingenInvoer, LogoType};
 use kern::klanten::{self, Klant, KlantInvoer};
+use kern::kosten::{self, BonType, KostInvoer, KostenOverzicht};
 use kern::omzet::{self, KorOverzicht};
 use kern::weergave::{self, FactuurSamenvatting, FactuurWeergave, Filter};
 use kern::{Connection, Fout, datum};
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 use crate::Staat;
 
@@ -192,6 +194,12 @@ pub fn definitief_maken(
     facturen::maak_definitief(&mut *db(&staat)?, id, &bevestigd)
 }
 
+/// Checks whether a concept can be made final; returns the warnings to confirm.
+#[tauri::command]
+pub fn definitief_controleren(staat: State<'_, Staat>, id: i64) -> Result<Vec<Melding>, Fout> {
+    facturen::controleer_definitief(&*db(&staat)?, id)
+}
+
 /// Creates a concept credit invoice dated today; returns its id.
 #[tauri::command]
 pub fn crediteren(staat: State<'_, Staat>, id: i64) -> Result<i64, Fout> {
@@ -211,4 +219,78 @@ pub fn betaling_ongedaan(staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
 #[tauri::command]
 pub fn regel_suggesties(staat: State<'_, Staat>, tekst: String) -> Result<Vec<Suggestie>, Fout> {
     facturen::regel_suggesties(&*db(&staat)?, &tekst)
+}
+
+#[tauri::command]
+pub fn kosten_overzicht(staat: State<'_, Staat>, jaar: i32) -> Result<KostenOverzicht, Fout> {
+    kosten::overzicht(&*db(&staat)?, jaar)
+}
+
+/// Years to choose from for the costs overview, newest first.
+#[tauri::command]
+pub fn kosten_jaren(staat: State<'_, Staat>) -> Result<Vec<i32>, Fout> {
+    kosten::jaren(&*db(&staat)?, datum::dit_jaar())
+}
+
+/// Adds a cost entry; returns its year, so the screen can show that year.
+#[tauri::command]
+pub fn kost_toevoegen(staat: State<'_, Staat>, invoer: KostInvoer) -> Result<i32, Fout> {
+    let conn = db(&staat)?;
+    let id = kosten::voeg_toe(&conn, &invoer)?;
+    kosten::jaar(&conn, id)
+}
+
+/// Changes a cost entry; returns its year, so the screen can show that year.
+#[tauri::command]
+pub fn kost_wijzigen(staat: State<'_, Staat>, id: i64, invoer: KostInvoer) -> Result<i32, Fout> {
+    let conn = db(&staat)?;
+    kosten::wijzig(&conn, id, &invoer)?;
+    kosten::jaar(&conn, id)
+}
+
+#[tauri::command]
+pub fn kost_verwijderen(staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
+    kosten::verwijder(&*db(&staat)?, id)
+}
+
+/// Lets the user pick a receipt file and stores it with the cost entry.
+/// Returns `None` when the dialog is cancelled.
+#[tauri::command]
+pub async fn bon_kiezen(
+    app: tauri::AppHandle,
+    staat: State<'_, Staat>,
+    id: i64,
+) -> Result<Option<BonType>, Fout> {
+    let Some(gekozen) = app
+        .dialog()
+        .file()
+        .set_title("Bon kiezen")
+        .add_filter("Bon (PDF, JPG of PNG)", &["pdf", "jpg", "jpeg", "png"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let pad = gekozen
+        .into_path()
+        .map_err(|fout| Fout::Intern(format!("onbruikbaar bestandspad: {fout}")))?;
+    kosten::laad_bon(&*db(&staat)?, id, &pad).map(Some)
+}
+
+/// Writes the receipt to the cache folder and opens it with the system viewer.
+#[tauri::command]
+pub fn bon_bekijken(app: tauri::AppHandle, staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
+    let map = app
+        .path()
+        .app_cache_dir()
+        .map_err(|fout| Fout::Intern(format!("geen cachemap: {fout}")))?
+        .join("bonnen");
+    let pad = kosten::schrijf_bon(&*db(&staat)?, id, &map)?;
+    app.opener()
+        .open_path(pad.to_string_lossy(), None::<&str>)
+        .map_err(|fout| Fout::Intern(format!("de bon kon niet worden geopend: {fout}")))
+}
+
+#[tauri::command]
+pub fn bon_verwijderen(staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
+    kosten::verwijder_bon(&*db(&staat)?, id)
 }

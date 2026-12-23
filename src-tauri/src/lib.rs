@@ -22,6 +22,7 @@ pub struct Staat {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let staat = open_staat(app.handle())?;
             app.manage(staat);
@@ -52,11 +53,20 @@ pub fn run() {
             commands::concept_maken,
             commands::concept_wijzigen,
             commands::concept_verwijderen,
+            commands::definitief_controleren,
             commands::definitief_maken,
             commands::crediteren,
             commands::betaald_markeren,
             commands::betaling_ongedaan,
             commands::regel_suggesties,
+            commands::kosten_overzicht,
+            commands::kosten_jaren,
+            commands::kost_toevoegen,
+            commands::kost_wijzigen,
+            commands::kost_verwijderen,
+            commands::bon_kiezen,
+            commands::bon_bekijken,
+            commands::bon_verwijderen,
         ])
         .run(tauri::generate_context!())
         .expect("Uurtje Factuurtje kon niet starten");

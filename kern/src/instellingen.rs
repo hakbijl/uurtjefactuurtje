@@ -52,7 +52,7 @@ const MAX_BETAALTERMIJN_DAGEN: u32 = 9999;
 const MAX_LOGO_BYTES: usize = 2 * 1024 * 1024;
 /// An SVG file must mention `<svg` within this many bytes.
 const SVG_KOP_BYTES: usize = 4096;
-const PNG_HANDTEKENING: &[u8] = b"\x89PNG\r\n\x1a\n";
+pub(crate) const PNG_HANDTEKENING: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

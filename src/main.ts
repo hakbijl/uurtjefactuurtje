@@ -7,8 +7,9 @@ import { toonFactuur } from "./schermen/factuur";
 import { toonFacturen } from "./schermen/facturen";
 import { toonInstellingen } from "./schermen/instellingen";
 import { toonKlanten } from "./schermen/klanten";
+import { toonKosten } from "./schermen/kosten";
 
-type Onderdeel = "facturen" | "klanten" | "instellingen";
+type Onderdeel = "facturen" | "klanten" | "kosten" | "instellingen";
 
 const inhoud = vind("inhoud", HTMLElement);
 const menu = vind("navigatie", HTMLElement);
@@ -44,7 +45,12 @@ const nav: Navigatie = {
 };
 
 function isOnderdeel(waarde: string | undefined): waarde is Onderdeel {
-  return waarde === "facturen" || waarde === "klanten" || waarde === "instellingen";
+  return (
+    waarde === "facturen" ||
+    waarde === "klanten" ||
+    waarde === "kosten" ||
+    waarde === "instellingen"
+  );
 }
 
 menu.addEventListener("click", (gebeurtenis) => {
@@ -58,6 +64,9 @@ menu.addEventListener("click", (gebeurtenis) => {
       break;
     case "klanten":
       void ga("klanten", () => toonKlanten(inhoud));
+      break;
+    case "kosten":
+      void ga("kosten", () => toonKosten(inhoud));
       break;
     case "instellingen":
       void ga("instellingen", () => toonInstellingen(inhoud, ""));
