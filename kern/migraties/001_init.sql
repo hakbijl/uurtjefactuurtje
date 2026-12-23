@@ -18,15 +18,12 @@ CREATE TABLE instellingen (
     tenaamstelling      TEXT    NOT NULL DEFAULT '',
     email               TEXT    NOT NULL DEFAULT '',
     telefoon            TEXT    NOT NULL DEFAULT '',
-    logo                BLOB,
-    logo_type           TEXT    CHECK (logo_type IN ('png', 'svg')),
     betaaltermijn_dagen INTEGER NOT NULL DEFAULT 30 CHECK (betaaltermijn_dagen > 0),
     voettekst           TEXT    NOT NULL DEFAULT '',
     vrijstellingstekst  TEXT    NOT NULL
         DEFAULT 'Vrijgesteld van btw op grond van de kleineondernemersregeling (KOR)'
         CHECK (trim(vrijstellingstekst) <> ''),
-    kor_grens_centen    INTEGER NOT NULL DEFAULT 2000000 CHECK (kor_grens_centen > 0),
-    CHECK ((logo IS NULL) = (logo_type IS NULL))
+    kor_grens_centen    INTEGER NOT NULL DEFAULT 2000000 CHECK (kor_grens_centen > 0)
 );
 
 INSERT INTO instellingen (id) VALUES (1);
@@ -74,8 +71,6 @@ CREATE TABLE facturen (
     eigen_tenaamstelling TEXT,
     eigen_email          TEXT,
     eigen_telefoon       TEXT,
-    eigen_logo           BLOB,
-    eigen_logo_type      TEXT CHECK (eigen_logo_type IN ('png', 'svg')),
     vrijstellingstekst   TEXT,
     voettekst            TEXT,
     totaal_centen        INTEGER NOT NULL DEFAULT 0,
@@ -89,8 +84,7 @@ CREATE TABLE facturen (
                                   AND eigen_bedrijfsnaam IS NOT NULL
                                   AND vrijstellingstekst IS NOT NULL
                                   AND trim(vrijstellingstekst) <> '')),
-    CHECK (status = 'definitief' OR betaald_op IS NULL),
-    CHECK ((eigen_logo IS NULL) = (eigen_logo_type IS NULL))
+    CHECK (status = 'definitief' OR betaald_op IS NULL)
 );
 
 CREATE TABLE factuurregels (
@@ -132,8 +126,6 @@ WHEN OLD.status = 'definitief' AND (
     OR NEW.eigen_tenaamstelling IS NOT OLD.eigen_tenaamstelling
     OR NEW.eigen_email IS NOT OLD.eigen_email
     OR NEW.eigen_telefoon IS NOT OLD.eigen_telefoon
-    OR NEW.eigen_logo IS NOT OLD.eigen_logo
-    OR NEW.eigen_logo_type IS NOT OLD.eigen_logo_type
     OR NEW.vrijstellingstekst IS NOT OLD.vrijstellingstekst
     OR NEW.voettekst IS NOT OLD.voettekst
     OR NEW.totaal_centen IS NOT OLD.totaal_centen

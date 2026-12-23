@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use kern::facturen::{self, Status};
 use kern::weergave::{self, Filter};
-use kern::{Fout, datum};
+use kern::{Fout, datum, omzet};
 
 #[test]
 fn lijst_filtert_en_toont_status() {
@@ -63,4 +63,25 @@ fn weergave_van_concept_en_creditfactuur() {
         weergave::haal(&conn, 999),
         Err(Fout::NietGevonden { .. })
     ));
+}
+
+#[test]
+fn omzetregel_en_jaren() {
+    let mut conn = database();
+    let klant_id = klant(&conn, "Koor De Lijster");
+    definitief(
+        &mut conn,
+        klant_id,
+        "10-03-2026",
+        &[("Les", "1", "15.999,99")],
+    );
+    concept(&mut conn, klant_id, "10-03-2025", &[("Les", "1", "40")]);
+
+    let overzicht = omzet::overzicht(&conn, 2026).unwrap();
+    assert_eq!(overzicht.tekst, "€ 15.999,99 van € 20.000,00");
+    assert!(!overzicht.waarschuwing);
+    definitief(&mut conn, klant_id, "11-03-2026", &[("Les", "1", "0,01")]);
+    assert!(omzet::overzicht(&conn, 2026).unwrap().waarschuwing);
+
+    assert_eq!(omzet::jaren(&conn, 2027).unwrap(), [2027, 2026]);
 }

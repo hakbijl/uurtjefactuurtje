@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use kern::facturen::{self, Waarschuwing};
-use kern::{Fout, datum, geld, instellingen, klanten, omzet};
+use kern::{Fout, datum, geld, instellingen, klanten, omzet, weergave};
 
 #[test]
 fn t01_factuurtotaal() {
@@ -221,4 +221,8 @@ fn t08_momentopname() {
         .unwrap();
     assert_eq!(klant_adres, "Kerkstraat 5");
     assert_eq!(eigen_adres, "Dorpsstraat 1");
+
+    let getoond = weergave::haal(&conn, id).unwrap();
+    assert_eq!(getoond.klant.unwrap().adres, "Kerkstraat 5");
+    assert_eq!(getoond.eigen.adres, "Dorpsstraat 1");
 }

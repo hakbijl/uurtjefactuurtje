@@ -9,12 +9,12 @@ const DUIZENDSTEN_PER_EENHEID: i128 = 1000;
 
 /// Parses an amount such as "1.234,56", "85" or "-12,5" into cents.
 pub fn parse_bedrag(tekst: &str) -> Result<i64, String> {
-    parse_decimaal(tekst, DECIMALEN_BEDRAG)
+    parse_decimaal(tekst, DECIMALEN_BEDRAG, "1.234,56")
 }
 
-/// Parses a quantity such as "3", "1,5" or "0,125" into thousandths.
+/// Parses a quantity such as "3", "1,5" (e.g. hours) or "0,125" into thousandths.
 pub fn parse_aantal(tekst: &str) -> Result<i64, String> {
-    parse_decimaal(tekst, DECIMALEN_AANTAL)
+    parse_decimaal(tekst, DECIMALEN_AANTAL, "1,5")
 }
 
 /// Formats cents as "€ 1.234,56" (negative: "€ -1.234,56").
@@ -51,7 +51,9 @@ pub fn som(bedragen: impl IntoIterator<Item = i64>) -> Result<i64, Fout> {
         .ok_or(Fout::TeGroot)
 }
 
-fn parse_decimaal(tekst: &str, decimalen: u32) -> Result<i64, String> {
+/// Parses Dutch notation with at most `decimalen` decimals; `voorbeeld` is shown in the
+/// error for text that is not a number.
+fn parse_decimaal(tekst: &str, decimalen: u32, voorbeeld: &str) -> Result<i64, String> {
     let schoon: String = tekst
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '€')
@@ -65,7 +67,7 @@ fn parse_decimaal(tekst: &str, decimalen: u32) -> Result<i64, String> {
     };
     let (geheel, fractie) = zonder_teken.split_once(',').unwrap_or((zonder_teken, ""));
 
-    let ongeldig = || "Geen geldig getal. Schrijf bijvoorbeeld 1.234,56.".to_string();
+    let ongeldig = || format!("Geen geldig getal. Schrijf bijvoorbeeld {voorbeeld}.");
     if (geheel.is_empty() && fractie.is_empty())
         || !geldig_geheel_deel(geheel)
         || !fractie.bytes().all(|b| b.is_ascii_digit())
@@ -166,6 +168,15 @@ mod tests {
         assert_eq!(parse_aantal("0,125"), Ok(125));
         assert_eq!(parse_aantal("-2"), Ok(-2000));
         assert!(parse_aantal("0,1234").is_err());
+        assert_eq!(
+            parse_aantal("1.5"),
+            Err("Geen geldig getal. Schrijf bijvoorbeeld 1,5.".to_string())
+        );
+        // Hours: 1,75 × € 45,00 = € 78,75.
+        assert_eq!(
+            regeltotaal(parse_aantal("1,75").unwrap(), 4500).unwrap(),
+            7875
+        );
     }
 
     #[test]

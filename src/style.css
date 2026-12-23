@@ -16,8 +16,8 @@
 }
 
 :root {
-  /* Light colours; all text pairs are at least 4.5:1, field borders at least 3:1. */
-  color-scheme: light dark;
+  /* Colours; all text pairs are at least 4.5:1, field borders at least 3:1. */
+  color-scheme: light;
   --tekst: #1d2329;
   --zacht: #5b6670;
   --rand: #d5dade;
@@ -53,40 +53,6 @@
   line-height: 1.45;
   color: var(--tekst);
   background: var(--achtergrond);
-}
-
-/* Dark colours follow the system setting; the app has no appearance setting of its own. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --tekst: #e6e9ec;
-    --zacht: #a3adb6;
-    --rand: #3a434c;
-    --lijn: #2c343b;
-    --veldrand: #76818b;
-    --vlak: #1f262c;
-    --vlak-zacht: #252d34;
-    --druk-vlak: #2f3840;
-    --achtergrond: #161b20;
-    --label-vlak: #2f3840;
-    --keuze-vlak: #263a4a;
-    --accent: #7cb8e4;
-    --accent-vlak: #2a6d9c;
-    --accent-donker: #24618a;
-    --gekozen-vlak: #e6e9ec;
-    --gekozen-tekst: #161b20;
-    --gevaar: #ff8a80;
-    --let-op: #f0c264;
-    --let-op-vlak: #2e2614;
-    --let-op-rand: #7a5d1c;
-    --goed: #7fcf8e;
-    --nav-vlak: #0f1316;
-    --nav-tekst: #c9d0d6;
-    --nav-hover: #1f262c;
-    --nav-actief: #2c353d;
-    --schaduw: rgb(0 0 0 / 45%);
-    --dialoogschaduw: rgb(0 0 0 / 60%);
-    --scherm: rgb(0 0 0 / 60%);
-  }
 }
 
 * {
@@ -364,17 +330,6 @@ legend {
   font-weight: 700;
   font-size: 1.05rem;
   margin-bottom: 0.5rem;
-}
-
-form.inline {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  max-width: 28rem;
-}
-
-form.inline button {
-  margin-top: 1.55rem;
 }
 
 .blok {

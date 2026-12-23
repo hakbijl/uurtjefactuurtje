@@ -77,12 +77,6 @@ pub enum Fout {
     )]
     KlantInGebruik,
 
-    #[error(
-        "Het eerstvolgende factuurnummer voor {jaar} ligt vast, \
-         want er is al een definitieve factuur in dat jaar."
-    )]
-    NummerreeksVast { jaar: i32 },
-
     #[error("Het bedrag is te groot.")]
     TeGroot,
 
@@ -120,4 +114,32 @@ fn veldmeldingen(fouten: &[Veldfout]) -> String {
 fn waarschuwingen(meldingen: &[Melding]) -> String {
     let teksten: Vec<&str> = meldingen.iter().map(|m| m.tekst.as_str()).collect();
     teksten.join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::facturen::Waarschuwing;
+
+    #[test]
+    fn vorm_voor_de_interface() {
+        let validatie = Fout::Validatie(vec![Veldfout::nieuw("kvk", "Vul 8 cijfers in.")]);
+        let json = serde_json::to_value(&validatie).unwrap();
+        assert_eq!(json["soort"], "validatie");
+        assert_eq!(json["velden"][0]["veld"], "kvk");
+        assert_eq!(json["melding"], "Controleer de invoer: Vul 8 cijfers in.");
+
+        let bevestiging = Fout::BevestigingNodig(vec![Melding {
+            soort: Waarschuwing::KorGrens,
+            tekst: "Boven de grens.".to_string(),
+        }]);
+        let json = serde_json::to_value(&bevestiging).unwrap();
+        assert_eq!(json["soort"], "bevestiging_nodig");
+        assert_eq!(json["waarschuwingen"][0]["soort"], "kor_grens");
+
+        assert_eq!(
+            serde_json::to_value(Fout::Onveranderlijk).unwrap()["soort"],
+            "fout"
+        );
+    }
 }

@@ -8,11 +8,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::fout::Veldfout;
-use crate::instellingen::PNG_HANDTEKENING;
 use crate::{Fout, datum, geld};
 
 /// Largest receipt accepted, in bytes.
 const MAX_BON_BYTES: usize = 10 * 1024 * 1024;
+const PNG_HANDTEKENING: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

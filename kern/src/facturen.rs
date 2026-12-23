@@ -99,17 +99,6 @@ pub struct Suggestie {
     pub stukprijs_tekst: String,
 }
 
-/// Next invoice number of a year, for the settings screen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Nummerreeks {
-    pub jaar: i32,
-    /// The counter as form input, e.g. "1".
-    pub volgende: String,
-    /// The number the next final invoice of this year gets, e.g. "2026-001".
-    pub volgend_nummer: String,
-    pub instelbaar: bool,
-}
-
 /// A concept that passed validation.
 struct Concept {
     klant_id: Option<i64>,
@@ -301,7 +290,7 @@ pub fn maak_definitief(
              eigen_postcode = i.postcode, eigen_plaats = i.plaats, eigen_kvk = i.kvk,
              eigen_btw_id = i.btw_id, eigen_iban = i.iban,
              eigen_tenaamstelling = i.tenaamstelling, eigen_email = i.email,
-             eigen_telefoon = i.telefoon, eigen_logo = i.logo, eigen_logo_type = i.logo_type,
+             eigen_telefoon = i.telefoon,
              vrijstellingstekst = i.vrijstellingstekst, voettekst = i.voettekst
          FROM klanten AS k, instellingen AS i
          WHERE facturen.id = ?4 AND k.id = facturen.klant_id AND i.id = 1",
@@ -408,7 +397,7 @@ pub fn regel_suggesties(conn: &Connection, tekst: &str) -> Result<Vec<Suggestie>
 }
 
 /// Next invoice number of a year (1 if no invoice was made final in that year yet).
-pub fn volgend_nummer(conn: &Connection, jaar: i32) -> Result<i64, Fout> {
+fn volgend_nummer(conn: &Connection, jaar: i32) -> Result<i64, Fout> {
     let volgende: Option<i64> = conn
         .query_row(
             "SELECT volgende FROM nummerreeks WHERE jaar = ?1",
@@ -417,51 +406,6 @@ pub fn volgend_nummer(conn: &Connection, jaar: i32) -> Result<i64, Fout> {
         )
         .optional()?;
     Ok(volgende.unwrap_or(1))
-}
-
-pub fn nummerreeks(conn: &Connection, jaar: i32) -> Result<Nummerreeks, Fout> {
-    let volgende = volgend_nummer(conn, jaar)?;
-    Ok(Nummerreeks {
-        jaar,
-        volgende: volgende.to_string(),
-        volgend_nummer: factuurnummer(jaar, volgende),
-        instelbaar: nummer_instelbaar(conn, jaar)?,
-    })
-}
-
-/// Whether the next number of a year may still be set: only while that year has no
-/// final invoice.
-pub fn nummer_instelbaar(conn: &Connection, jaar: i32) -> Result<bool, Fout> {
-    let definitief: i64 = conn.query_row(
-        "SELECT count(*) FROM facturen
-         WHERE status = 'definitief' AND factuurdatum >= ?1 AND factuurdatum < ?2",
-        [format!("{jaar:04}-01-01"), format!("{:04}-01-01", jaar + 1)],
-        |r| r.get(0),
-    )?;
-    Ok(definitief == 0)
-}
-
-/// Sets the next invoice number of a year, typed as text; refused once the year has a
-/// final invoice, so numbers stay gapless.
-pub fn stel_volgend_nummer_in(conn: &Connection, jaar: i32, volgende: &str) -> Result<(), Fout> {
-    let volgende = match volgende.trim().parse::<u32>() {
-        Ok(getal) if getal >= 1 => getal,
-        _ => {
-            return Err(Fout::Validatie(vec![Veldfout::nieuw(
-                "volgend_nummer",
-                "Vul een heel getal van 1 of hoger in.",
-            )]));
-        }
-    };
-    if !nummer_instelbaar(conn, jaar)? {
-        return Err(Fout::NummerreeksVast { jaar });
-    }
-    conn.execute(
-        "INSERT INTO nummerreeks (jaar, volgende) VALUES (?1, ?2)
-         ON CONFLICT (jaar) DO UPDATE SET volgende = excluded.volgende",
-        params![jaar, volgende],
-    )?;
-    Ok(())
 }
 
 pub fn status(conn: &Connection, id: i64) -> Result<Status, Fout> {

@@ -45,20 +45,6 @@ fn eerdere_datum_vraagt_bevestiging() {
 }
 
 #[test]
-fn volgend_nummer_instelbaar_tot_eerste_definitieve_factuur() {
-    let mut conn = database();
-    let klant_id = klant(&conn, "Koor De Lijster");
-    facturen::stel_volgend_nummer_in(&conn, 2026, "42").unwrap();
-    let (_, nummer) = definitief(&mut conn, klant_id, "10-03-2026", &[("Les", "1", "40")]);
-    assert_eq!(nummer, "2026-042");
-    assert!(matches!(
-        facturen::stel_volgend_nummer_in(&conn, 2026, "50"),
-        Err(Fout::NummerreeksVast { jaar: 2026 })
-    ));
-    facturen::stel_volgend_nummer_in(&conn, 2027, "7").unwrap();
-}
-
-#[test]
 fn suggesties_met_laatst_gebruikte_prijs() {
     let mut conn = database();
     let klant_id = klant(&conn, "Koor De Lijster");
@@ -95,4 +81,42 @@ fn gebruikte_klant_alleen_archiveren() {
     );
     klanten::archiveer(&conn, klant_id).unwrap();
     assert!(klanten::zoek(&conn, "lijster").unwrap().is_empty());
+}
+
+#[test]
+fn voorbeeldtotaal_tijdens_typen() {
+    let invoer = concept_invoer(
+        1,
+        "10-03-2026",
+        &[("Les", "1,5", "40"), ("", "", ""), ("Uren", "1.5", "45")],
+    );
+    let berekening = facturen::bereken(&invoer.regels).unwrap();
+    assert_eq!(berekening.regels[0].regeltotaal.as_deref(), Some("€ 60,00"));
+    assert_eq!(berekening.regels[1].regeltotaal, None);
+    assert_eq!(berekening.regels[1].fout, None);
+    assert_eq!(
+        berekening.regels[2].fout.as_deref(),
+        Some("Geen geldig getal. Schrijf bijvoorbeeld 1,5.")
+    );
+    assert_eq!(berekening.totaal, "€ 60,00");
+}
+
+#[test]
+fn concept_wijzigen_tot_het_definitief_is() {
+    let mut conn = database();
+    let klant_id = klant(&conn, "Koor De Lijster");
+    let id = concept(&mut conn, klant_id, "10-03-2026", &[("Les", "1", "40")]);
+    let nieuw = concept_invoer(
+        klant_id,
+        "11-03-2026",
+        &[("Les", "1", "40"), ("Uren", "1,75", "45")],
+    );
+    facturen::wijzig_concept(&mut conn, id, &nieuw).unwrap();
+    assert_eq!(totaal_centen(&conn, id), 11_875);
+
+    facturen::maak_definitief(&mut conn, id, &[]).unwrap();
+    assert!(matches!(
+        facturen::wijzig_concept(&mut conn, id, &nieuw),
+        Err(Fout::Onveranderlijk)
+    ));
 }

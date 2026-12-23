@@ -4,9 +4,9 @@
 use std::sync::MutexGuard;
 
 use kern::facturen::{
-    self, Berekening, ConceptInvoer, Melding, Nummerreeks, RegelInvoer, Suggestie, Waarschuwing,
+    self, Berekening, ConceptInvoer, Melding, RegelInvoer, Suggestie, Waarschuwing,
 };
-use kern::instellingen::{self, Formulier, InstellingenInvoer, LogoType};
+use kern::instellingen::{self, InstellingenInvoer};
 use kern::klanten::{self, Klant, KlantInvoer};
 use kern::kosten::{self, BonType, KostInvoer, KostenOverzicht};
 use kern::omzet::{self, KorOverzicht};
@@ -38,7 +38,7 @@ pub fn vandaag() -> String {
 }
 
 #[tauri::command]
-pub fn instellingen_lezen(staat: State<'_, Staat>) -> Result<Formulier, Fout> {
+pub fn instellingen_lezen(staat: State<'_, Staat>) -> Result<InstellingenInvoer, Fout> {
     instellingen::formulier(&*db(&staat)?)
 }
 
@@ -48,47 +48,6 @@ pub fn instellingen_bewaren(
     invoer: InstellingenInvoer,
 ) -> Result<(), Fout> {
     instellingen::bewaar(&*db(&staat)?, &invoer)
-}
-
-/// Lets the user pick a PNG or SVG file and stores it as the logo.
-/// Returns `None` when the dialog is cancelled.
-#[tauri::command]
-pub async fn logo_kiezen(
-    app: tauri::AppHandle,
-    staat: State<'_, Staat>,
-) -> Result<Option<LogoType>, Fout> {
-    let Some(gekozen) = app
-        .dialog()
-        .file()
-        .set_title("Logo kiezen")
-        .add_filter("Afbeelding (PNG of SVG)", &["png", "svg"])
-        .blocking_pick_file()
-    else {
-        return Ok(None);
-    };
-    let pad = gekozen
-        .into_path()
-        .map_err(|fout| Fout::Intern(format!("onbruikbaar bestandspad: {fout}")))?;
-    instellingen::laad_logo(&*db(&staat)?, &pad).map(Some)
-}
-
-#[tauri::command]
-pub fn logo_verwijderen(staat: State<'_, Staat>) -> Result<(), Fout> {
-    instellingen::verwijder_logo(&*db(&staat)?)
-}
-
-#[tauri::command]
-pub fn nummerreeks_lezen(staat: State<'_, Staat>, jaar: i32) -> Result<Nummerreeks, Fout> {
-    facturen::nummerreeks(&*db(&staat)?, jaar)
-}
-
-#[tauri::command]
-pub fn nummerreeks_instellen(
-    staat: State<'_, Staat>,
-    jaar: i32,
-    volgende: String,
-) -> Result<(), Fout> {
-    facturen::stel_volgend_nummer_in(&*db(&staat)?, jaar, &volgende)
 }
 
 #[tauri::command]

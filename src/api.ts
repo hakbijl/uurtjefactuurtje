@@ -38,8 +38,6 @@ export function foutMelding(fout: unknown): string {
   return isFoutData(fout) ? fout.melding : String(fout);
 }
 
-export type LogoType = "png" | "svg";
-
 export interface InstellingenInvoer {
   bedrijfsnaam: string;
   adres: string;
@@ -55,18 +53,6 @@ export interface InstellingenInvoer {
   voettekst: string;
   vrijstellingstekst: string;
   kor_grens: string;
-}
-
-export interface Formulier {
-  invoer: InstellingenInvoer;
-  logo: LogoType | null;
-}
-
-export interface Nummerreeks {
-  jaar: number;
-  volgende: string;
-  volgend_nummer: string;
-  instelbaar: boolean;
 }
 
 export interface KlantInvoer {
@@ -187,14 +173,9 @@ export const api = {
   vandaag: () => invoke<string>("vandaag"),
   ditJaar: () => invoke<number>("dit_jaar"),
 
-  instellingenLezen: () => invoke<Formulier>("instellingen_lezen"),
+  instellingenLezen: () => invoke<InstellingenInvoer>("instellingen_lezen"),
   instellingenBewaren: (invoer: InstellingenInvoer) =>
     invoke<void>("instellingen_bewaren", { invoer }),
-  logoKiezen: () => invoke<LogoType | null>("logo_kiezen"),
-  logoVerwijderen: () => invoke<void>("logo_verwijderen"),
-  nummerreeksLezen: (jaar: number) => invoke<Nummerreeks>("nummerreeks_lezen", { jaar }),
-  nummerreeksInstellen: (jaar: number, volgende: string) =>
-    invoke<void>("nummerreeks_instellen", { jaar, volgende }),
 
   klantenLijst: () => invoke<Klant[]>("klanten_lijst"),
   klantenZoeken: (tekst: string) => invoke<Klant[]>("klanten_zoeken", { tekst }),
