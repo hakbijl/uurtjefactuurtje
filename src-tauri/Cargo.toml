@@ -1,0 +1,19 @@
+[package]
+name = "uurtjefactuurtje"
+description = "Uurtje Factuurtje"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# The `_lib` suffix avoids a name clash with the binary on Windows
+# (https://github.com/rust-lang/cargo/issues/8519).
+name = "uurtjefactuurtje_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+kern = { path = "../kern" }
+tauri = { version = "2", features = [] }
