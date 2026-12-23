@@ -406,7 +406,7 @@ async function toonEditor(
     nav.factuur(factuurId);
   };
 
-  const verwijderen = knop("Verwijderen", "gevaar", async () => {
+  const verwijderen = knop("Concept verwijderen", "gevaar apart", async () => {
     if (id === null) {
       return;
     }
@@ -429,21 +429,21 @@ async function toonEditor(
     formulier,
     el(
       "div",
-      { class: "knoppen" },
+      { class: "knoppen acties" },
+      verwijderen,
+      knop("Pdf opslaan…", "", async () => {
+        if ((await opslaan()) && id !== null) {
+          await pdfOpslaan(id, status);
+        }
+      }),
       knop("Concept opslaan", "", async () => {
         if (await opslaan()) {
           status.textContent = "Concept opgeslagen.";
         }
       }),
       knop("Definitief maken", "primair", maakDefinitief),
-      knop("Pdf opslaan…", "", async () => {
-        if ((await opslaan()) && id !== null) {
-          await pdfOpslaan(id, status);
-        }
-      }),
-      verwijderen,
-      status,
     ),
+    status,
   );
   await bereken();
   if (factuur === null) {
@@ -483,7 +483,8 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
   );
 
   const status = el("p", { class: "status", role: "status" });
-  const acties = el("div", { class: "knoppen" });
+  // Payment action last: it is the primary one while the invoice is unpaid.
+  const acties = el("div", { class: "knoppen acties" });
   if (factuur.betaald_op === null) {
     acties.append(
       knop("Markeren als betaald…", "primair", async () => {
@@ -523,7 +524,7 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
       }),
     );
   }
-  acties.append(
+  acties.prepend(
     knop("Crediteren", "", async () => {
       const zeker = await bevestig(
         "Factuur crediteren?",
@@ -537,7 +538,6 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
       }
     }),
     knop("Pdf opslaan…", "", () => pdfOpslaan(factuur.id, status)),
-    status,
   );
 
   inhoud.replaceChildren(
@@ -591,5 +591,6 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
     ),
     el("p", { class: "totaal" }, "Totaal ", el("strong", { class: "bedrag" }, factuur.totaal)),
     acties,
+    status,
   );
 }
