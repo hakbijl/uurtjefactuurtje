@@ -1,6 +1,9 @@
 //! Own business details and invoice settings (single row in `instellingen`).
 
-use rusqlite::{Connection, params};
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
 use crate::fout::Veldfout;
 use crate::{Fout, geld, validatie};
@@ -25,7 +28,7 @@ pub struct Instellingen {
 }
 
 /// Settings as typed in the form; numbers are still text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstellingenInvoer {
     pub bedrijfsnaam: String,
     pub adres: String,
@@ -44,6 +47,44 @@ pub struct InstellingenInvoer {
 }
 
 const MAX_BETAALTERMIJN_DAGEN: u32 = 9999;
+
+/// Largest accepted logo file.
+const MAX_LOGO_BYTES: usize = 2 * 1024 * 1024;
+/// An SVG file must mention `<svg` within this many bytes.
+const SVG_KOP_BYTES: usize = 4096;
+const PNG_HANDTEKENING: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogoType {
+    Png,
+    Svg,
+}
+
+impl LogoType {
+    /// Value stored in the `logo_type` column.
+    pub fn als_tekst(self) -> &'static str {
+        match self {
+            LogoType::Png => "png",
+            LogoType::Svg => "svg",
+        }
+    }
+
+    fn van_tekst(tekst: &str) -> Result<Self, Fout> {
+        match tekst {
+            "png" => Ok(LogoType::Png),
+            "svg" => Ok(LogoType::Svg),
+            ander => Err(Fout::OngeldigeOpslag(format!("logo_type {ander:?}"))),
+        }
+    }
+}
+
+/// Settings form: the editable text fields plus the kind of logo, if one is set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Formulier {
+    pub invoer: InstellingenInvoer,
+    pub logo: Option<LogoType>,
+}
 
 pub fn lees(conn: &Connection) -> Result<Instellingen, Fout> {
     let instellingen = conn.query_row(
@@ -196,6 +237,64 @@ fn controleer(invoer: &InstellingenInvoer) -> Result<Instellingen, Fout> {
     })
 }
 
+pub fn formulier(conn: &Connection) -> Result<Formulier, Fout> {
+    Ok(Formulier {
+        invoer: als_invoer(&lees(conn)?),
+        logo: logo_type(conn)?,
+    })
+}
+
+/// Kind of the stored logo, `None` if there is none.
+pub fn logo_type(conn: &Connection) -> Result<Option<LogoType>, Fout> {
+    let tekst: Option<String> = conn
+        .query_row("SELECT logo_type FROM instellingen WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .flatten();
+    tekst.as_deref().map(LogoType::van_tekst).transpose()
+}
+
+/// Recognises a PNG or SVG logo by its contents.
+pub fn herken_logo(inhoud: &[u8]) -> Result<LogoType, Fout> {
+    let ongeldig = |melding: &str| Fout::Validatie(vec![Veldfout::nieuw("logo", melding)]);
+    if inhoud.len() > MAX_LOGO_BYTES {
+        return Err(ongeldig(
+            "Het logo is groter dan 2 MB. Kies een kleiner bestand.",
+        ));
+    }
+    if inhoud.starts_with(PNG_HANDTEKENING) {
+        return Ok(LogoType::Png);
+    }
+    let kop = &inhoud[..inhoud.len().min(SVG_KOP_BYTES)];
+    if std::str::from_utf8(inhoud).is_ok() && kop.windows(4).any(|w| w == b"<svg") {
+        return Ok(LogoType::Svg);
+    }
+    Err(ongeldig("Het logo moet een PNG- of SVG-bestand zijn."))
+}
+
+/// Reads a PNG or SVG file and stores it as the logo.
+pub fn laad_logo(conn: &Connection, pad: &Path) -> Result<LogoType, Fout> {
+    let inhoud = std::fs::read(pad).map_err(|bron| Fout::Bestand {
+        pad: pad.to_path_buf(),
+        bron,
+    })?;
+    let soort = herken_logo(&inhoud)?;
+    conn.execute(
+        "UPDATE instellingen SET logo = ?1, logo_type = ?2 WHERE id = 1",
+        params![inhoud, soort.als_tekst()],
+    )?;
+    Ok(soort)
+}
+
+pub fn verwijder_logo(conn: &Connection) -> Result<(), Fout> {
+    conn.execute(
+        "UPDATE instellingen SET logo = NULL, logo_type = NULL WHERE id = 1",
+        [],
+    )?;
+    Ok(())
+}
+
 /// Descriptions of own details that an invoice requires but are still empty.
 pub fn ontbrekend_voor_factuur(instellingen: &Instellingen) -> Vec<String> {
     [
@@ -242,5 +341,31 @@ mod tests {
         };
         let velden: Vec<&str> = fouten.iter().map(|f| f.veld.as_str()).collect();
         assert_eq!(velden, ["kvk", "vrijstellingstekst"]);
+    }
+
+    #[test]
+    fn logo_herkennen_en_opslaan() {
+        let conn = db::open_in_geheugen().unwrap();
+        let map = tempfile::tempdir().unwrap();
+        let pad = map.path().join("logo.svg");
+        std::fs::write(
+            &pad,
+            br#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>"#,
+        )
+        .unwrap();
+        assert_eq!(laad_logo(&conn, &pad).unwrap(), LogoType::Svg);
+        assert_eq!(logo_type(&conn).unwrap(), Some(LogoType::Svg));
+        verwijder_logo(&conn).unwrap();
+        assert_eq!(logo_type(&conn).unwrap(), None);
+
+        assert_eq!(
+            herken_logo(b"\x89PNG\r\n\x1a\nrest").unwrap(),
+            LogoType::Png
+        );
+        assert!(matches!(herken_logo(b"GIF89a"), Err(Fout::Validatie(_))));
+        assert!(matches!(
+            herken_logo(&vec![b' '; MAX_LOGO_BYTES + 1]),
+            Err(Fout::Validatie(_))
+        ));
     }
 }

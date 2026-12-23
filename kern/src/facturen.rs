@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
 
 use crate::fout::Veldfout;
 use crate::{Fout, datum, geld, instellingen, klanten, omzet};
@@ -16,7 +17,8 @@ voor de KOR. Over deze hele factuur moet je dan btw rekenen, en dat kan dit prog
 const MAX_SUGGESTIES: usize = 10;
 
 /// A situation that needs explicit confirmation before an invoice becomes final.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Waarschuwing {
     /// The invoice date lies before that of the last final invoice.
     EerdereDatum,
@@ -24,20 +26,32 @@ pub enum Waarschuwing {
     KorGrens,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Melding {
     pub soort: Waarschuwing,
     pub tekst: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Status {
     Concept,
     Definitief,
 }
 
+impl Status {
+    /// Reads the value of the `status` column.
+    pub(crate) fn van_tekst(tekst: &str) -> Result<Self, Fout> {
+        match tekst {
+            "concept" => Ok(Status::Concept),
+            "definitief" => Ok(Status::Definitief),
+            ander => Err(Fout::OngeldigeOpslag(format!("status {ander:?}"))),
+        }
+    }
+}
+
 /// An invoice line as typed: quantity and price are still text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct RegelInvoer {
     pub omschrijving: String,
     pub aantal: String,
@@ -45,7 +59,7 @@ pub struct RegelInvoer {
 }
 
 /// A concept invoice as typed in the editor.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ConceptInvoer {
     pub klant_id: Option<i64>,
     pub factuurdatum: String,
@@ -62,24 +76,38 @@ pub struct Regel {
 }
 
 /// Live calculation of the lines being typed, one outcome per input line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Berekening {
     pub regels: Vec<RegelUitkomst>,
     pub totaal: String,
 }
 
 /// Formatted line total, or the reason it cannot be calculated; both empty for a blank line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RegelUitkomst {
     pub regeltotaal: Option<String>,
     pub fout: Option<String>,
 }
 
 /// A previously used line description with its most recent unit price.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Suggestie {
     pub omschrijving: String,
+    /// As form input, e.g. "85,00".
     pub stukprijs: String,
+    /// For display, e.g. "€ 85,00".
+    pub stukprijs_tekst: String,
+}
+
+/// Next invoice number of a year, for the settings screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Nummerreeks {
+    pub jaar: i32,
+    /// The counter as form input, e.g. "1".
+    pub volgende: String,
+    /// The number the next final invoice of this year gets, e.g. "2026-001".
+    pub volgend_nummer: String,
+    pub instelbaar: bool,
 }
 
 /// A concept that passed validation.
@@ -229,7 +257,7 @@ pub fn maak_definitief(
 
     let jaar = factuurdatum.year();
     let volgnummer = volgend_nummer(&tx, jaar)?;
-    let nummer = format!("{jaar}-{volgnummer:03}");
+    let nummer = factuurnummer(jaar, volgnummer);
     tx.execute(
         "INSERT INTO nummerreeks (jaar, volgende) VALUES (?1, ?2)
          ON CONFLICT (jaar) DO UPDATE SET volgende = excluded.volgende",
@@ -341,6 +369,7 @@ pub fn regel_suggesties(conn: &Connection, tekst: &str) -> Result<Vec<Suggestie>
             suggesties.push(Suggestie {
                 omschrijving,
                 stukprijs: geld::bedrag_als_invoer(stukprijs),
+                stukprijs_tekst: geld::formatteer_bedrag(stukprijs),
             });
             if suggesties.len() == MAX_SUGGESTIES {
                 break;
@@ -360,6 +389,16 @@ pub fn volgend_nummer(conn: &Connection, jaar: i32) -> Result<i64, Fout> {
         )
         .optional()?;
     Ok(volgende.unwrap_or(1))
+}
+
+pub fn nummerreeks(conn: &Connection, jaar: i32) -> Result<Nummerreeks, Fout> {
+    let volgende = volgend_nummer(conn, jaar)?;
+    Ok(Nummerreeks {
+        jaar,
+        volgende: volgende.to_string(),
+        volgend_nummer: factuurnummer(jaar, volgende),
+        instelbaar: nummer_instelbaar(conn, jaar)?,
+    })
 }
 
 /// Whether the next number of a year may still be set: only while that year has no
@@ -403,10 +442,8 @@ pub fn status(conn: &Connection, id: i64) -> Result<Status, Fout> {
             r.get(0)
         })
         .optional()?;
-    match status.as_deref() {
-        Some("concept") => Ok(Status::Concept),
-        Some("definitief") => Ok(Status::Definitief),
-        Some(ander) => Err(Fout::OngeldigeOpslag(format!("status {ander:?}"))),
+    match status {
+        Some(tekst) => Status::van_tekst(&tekst),
         None => Err(Fout::NietGevonden { wat: "Factuur", id }),
     }
 }
@@ -428,6 +465,11 @@ pub fn lees_regels(conn: &Connection, factuur_id: i64) -> Result<Vec<Regel>, Fou
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(regels)
+}
+
+/// Invoice number "JJJJ-NNN".
+fn factuurnummer(jaar: i32, volgnummer: i64) -> String {
+    format!("{jaar}-{volgnummer:03}")
 }
 
 fn waarschuwingen(

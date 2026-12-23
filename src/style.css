@@ -1,23 +1,63 @@
+/* Bundled fonts (SIL Open Font License, see kern/fonts/OFL.txt); no network. */
+@font-face {
+  font-family: "Inter";
+  src: url("../kern/fonts/Inter-Regular.ttf") format("truetype");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../kern/fonts/Inter-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../kern/fonts/Inter-Bold.ttf") format("truetype");
+  font-weight: 700;
+}
+
 :root {
-  font-family: system-ui, sans-serif;
+  --tekst: #1d2329;
+  --zacht: #5b6670;
+  --rand: #d5dade;
+  --vlak: #ffffff;
+  --achtergrond: #f4f5f6;
+  --accent: #1f5f8b;
+  --accent-donker: #174a6d;
+  --gevaar: #b3261e;
+  --let-op: #8a5a00;
+  --let-op-vlak: #fff4d6;
+  --goed: #2e6b3a;
+  font-family: "Inter", system-ui, sans-serif;
   font-size: 15px;
-  color: #1d2329;
-  background: #f6f7f8;
+  line-height: 1.45;
+  color: var(--tekst);
+  background: var(--achtergrond);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
 }
 
+/* Navigation */
 #navigatie {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   padding: 1rem 0.75rem;
   background: #1d2329;
-  min-width: 10rem;
+  min-width: 11rem;
+}
+
+#navigatie .merk {
+  color: #fff;
+  font-weight: 700;
+  padding: 0.25rem 0.75rem 1rem;
 }
 
 #navigatie button {
@@ -31,6 +71,10 @@ body {
   cursor: pointer;
 }
 
+#navigatie button:hover {
+  background: #2b343c;
+}
+
 #navigatie button[aria-current="true"] {
   background: #3a4651;
   color: #fff;
@@ -38,5 +82,485 @@ body {
 
 #inhoud {
   flex: 1;
-  padding: 1.5rem 2rem;
+  overflow-y: auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+#inhoud > * {
+  max-width: 64rem;
+}
+
+/* Text */
+h1 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.5rem;
+}
+
+code {
+  font-size: 0.9em;
+  word-break: break-all;
+}
+
+.kop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.toelichting,
+.status {
+  color: var(--zacht);
+  font-size: 0.9rem;
+}
+
+.status {
+  margin: 0;
+}
+
+.fout,
+td.fout {
+  color: var(--gevaar);
+}
+
+td.fout {
+  font-size: 0.85rem;
+  white-space: normal;
+}
+
+.verborgen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.label {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 3px;
+  background: #e6e9ec;
+  color: var(--zacht);
+  font-size: 0.8rem;
+}
+
+/* Buttons */
+button {
+  font: inherit;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--rand);
+  border-radius: 4px;
+  background: var(--vlak);
+  color: var(--tekst);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: #aab3ba;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button.primair {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.primair:hover {
+  background: var(--accent-donker);
+}
+
+button.gevaar {
+  color: var(--gevaar);
+}
+
+button.klein {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+button.verwijder {
+  border: 0;
+  background: none;
+  color: var(--zacht);
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 0.3rem 0.5rem;
+}
+
+button.verwijder:hover {
+  color: var(--gevaar);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.knoppen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.terug {
+  margin: 0 0 0.75rem;
+}
+
+/* Fields */
+.veld {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.75rem;
+  flex: 1;
+}
+
+.veld label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+input[type="text"],
+textarea,
+select {
+  font: inherit;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--rand);
+  border-radius: 4px;
+  background: var(--vlak);
+  color: inherit;
+  width: 100%;
+}
+
+textarea {
+  resize: vertical;
+}
+
+select {
+  width: auto;
+}
+
+input[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--gevaar);
+}
+
+.veldfout {
+  color: var(--gevaar);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.naast {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.naast > * {
+  flex: 1;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+legend {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 0.5rem;
+}
+
+form.inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: 28rem;
+}
+
+form.inline button {
+  margin-top: 1.55rem;
+}
+
+.blok {
+  background: var(--vlak);
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.keuze {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--vlak);
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #eceff1;
+  vertical-align: middle;
+}
+
+th {
+  font-size: 0.85rem;
+  color: var(--zacht);
+  font-weight: 600;
+}
+
+.bedrag,
+.getal {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+tr.klikbaar {
+  cursor: pointer;
+}
+
+tr.klikbaar:hover {
+  background: #f7f9fa;
+}
+
+td.leeg {
+  color: var(--zacht);
+  text-align: center;
+  padding: 1.5rem;
+}
+
+td.acties {
+  text-align: right;
+  white-space: nowrap;
+}
+
+td.acties button + button {
+  margin-left: 0.4rem;
+}
+
+td.status.concept {
+  color: var(--zacht);
+}
+
+/* Invoice list */
+.omzet {
+  background: var(--vlak);
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  padding: 0.9rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.omzet.let-op {
+  border-color: #e0b44a;
+  background: var(--let-op-vlak);
+}
+
+.omzetbedrag {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 0.3rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.waarschuwing {
+  color: var(--let-op);
+  font-weight: 600;
+  margin: 0.2rem 0;
+}
+
+.omzet .toelichting {
+  margin: 0.2rem 0 0;
+}
+
+.filters {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 0.75rem;
+}
+
+button.filter[aria-pressed="true"] {
+  background: var(--tekst);
+  border-color: var(--tekst);
+  color: #fff;
+}
+
+/* Invoice editor and view */
+.factuur .naast {
+  margin-bottom: 1rem;
+}
+
+.datums {
+  display: flex;
+  flex-direction: column;
+  max-width: 14rem;
+}
+
+dl.datums {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.2rem 1rem;
+  margin: 0;
+}
+
+dl.datums dt {
+  color: var(--zacht);
+}
+
+dl.datums dd {
+  margin: 0;
+}
+
+.adres {
+  margin-top: 0.4rem;
+  color: var(--zacht);
+}
+
+table.regels {
+  table-layout: fixed;
+  margin-top: 1rem;
+}
+
+table.regels th.getal,
+table.regels th.bedrag {
+  width: 8.5rem;
+}
+
+table.regels th.knopkolom {
+  width: 2.75rem;
+}
+
+table.regels td {
+  padding: 0.35rem 0.5rem;
+}
+
+table.regels td input {
+  width: 100%;
+}
+
+table.regels td.getal input {
+  text-align: right;
+}
+
+.onder {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+
+.totaal {
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-align: right;
+  margin: 0.6rem 0 0;
+}
+
+.totaal .bedrag,
+.totaal output {
+  margin-left: 0.75rem;
+}
+
+.status-regel {
+  margin: -0.75rem 0 1rem;
+  color: var(--zacht);
+}
+
+.status-regel.betaald {
+  color: var(--goed);
+  font-weight: 600;
+}
+
+/* Autocomplete */
+.combobox {
+  position: relative;
+}
+
+.keuzelijst {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin: 2px 0 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--vlak);
+  border: 1px solid var(--rand);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.keuzelijst li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+}
+
+.keuzelijst li[aria-selected="true"],
+.keuzelijst li:hover {
+  background: #e8f0f6;
+}
+
+.keuzelijst .detail {
+  color: var(--zacht);
+  white-space: nowrap;
+}
+
+/* Dialogs */
+dialog {
+  color: var(--tekst);
+  border: 0;
+  border-radius: 8px;
+  padding: 1.25rem 1.5rem;
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+}
+
+dialog::backdrop {
+  background: rgb(20 25 30 / 45%);
+}
+
+dialog .knoppen {
+  justify-content: flex-end;
 }

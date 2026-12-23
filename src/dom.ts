@@ -24,3 +24,25 @@ export function vind<T extends HTMLElement>(id: string, soort: new () => T): T {
   }
   return element;
 }
+
+/**
+ * Button that runs `klik`. A rejected promise is left unhandled on purpose: the
+ * global handler in main.ts shows it to the user.
+ */
+export function knop(
+  tekst: string,
+  klasse: string,
+  klik: () => void | Promise<void>,
+): HTMLButtonElement {
+  const element = el("button", { type: "button", class: klasse }, tekst);
+  element.addEventListener("click", () => void klik());
+  return element;
+}
+
+let teller = 0;
+
+/** Unique element id. */
+export function nieuwId(voorvoegsel: string): string {
+  teller += 1;
+  return `${voorvoegsel}-${teller}`;
+}

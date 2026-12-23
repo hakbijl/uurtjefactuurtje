@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use crate::{Fout, geld, instellingen};
 
 /// Turnover summary for the invoice list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct KorOverzicht {
     pub jaar: i32,
     /// E.g. "€ 12.450,00 van € 20.000,00".
@@ -24,6 +24,21 @@ pub fn jaaromzet(conn: &Connection, jaar: i32) -> Result<i64, Fout> {
         |r| r.get(0),
     )?;
     Ok(omzet)
+}
+
+/// Years that have final invoices, plus `huidig`, newest first.
+pub fn jaren(conn: &Connection, huidig: i32) -> Result<Vec<i32>, Fout> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT CAST(substr(factuurdatum, 1, 4) AS INTEGER) FROM facturen
+         WHERE status = 'definitief'",
+    )?;
+    let mut jaren = stmt
+        .query_map([], |r| r.get::<_, i32>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    jaren.push(huidig);
+    jaren.sort_unstable_by(|a, b| b.cmp(a));
+    jaren.dedup();
+    Ok(jaren)
 }
 
 /// Whether turnover has reached 80 % of the threshold.

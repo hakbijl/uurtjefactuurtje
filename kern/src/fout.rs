@@ -6,7 +6,7 @@ use crate::facturen::Melding;
 
 /// A validation problem with one input field. `veld` identifies the field for the UI,
 /// e.g. "postcode" or "regels.2.aantal".
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Veldfout {
     pub veld: String,
     pub melding: String,
@@ -88,6 +88,28 @@ pub enum Fout {
 
     #[error("Onverwachte waarde in de database: {0}")]
     OngeldigeOpslag(String),
+
+    #[error("Interne fout: {0}. Start het programma opnieuw.")]
+    Intern(String),
+}
+
+/// Sent to the interface as `{soort, melding, velden, waarschuwingen}`. `soort` is
+/// "validatie" (see `velden`), "bevestiging_nodig" (see `waarschuwingen`) or "fout".
+impl serde::Serialize for Fout {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let (soort, velden, meldingen): (&str, &[Veldfout], &[Melding]) = match self {
+            Fout::Validatie(velden) => ("validatie", velden, &[]),
+            Fout::BevestigingNodig(meldingen) => ("bevestiging_nodig", &[], meldingen),
+            _ => ("fout", &[], &[]),
+        };
+        let mut uit = serializer.serialize_struct("Fout", 4)?;
+        uit.serialize_field("soort", soort)?;
+        uit.serialize_field("melding", &self.to_string())?;
+        uit.serialize_field("velden", velden)?;
+        uit.serialize_field("waarschuwingen", meldingen)?;
+        uit.end()
+    }
 }
 
 fn veldmeldingen(fouten: &[Veldfout]) -> String {

@@ -1,11 +1,12 @@
 //! Clients. A client that appears on an invoice can be archived, not deleted.
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
 
 use crate::fout::Veldfout;
 use crate::{Fout, validatie};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Klant {
     pub id: i64,
     pub naam: String,
@@ -20,7 +21,7 @@ pub struct Klant {
 }
 
 /// Client details as typed in the form.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct KlantInvoer {
     pub naam: String,
     pub tav: String,

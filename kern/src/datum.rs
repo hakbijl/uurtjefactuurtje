@@ -1,6 +1,6 @@
 //! Dates: shown and typed as dd-mm-jjjj, stored as JJJJ-MM-DD.
 
-use chrono::{Days, Local, NaiveDate};
+use chrono::{Datelike, Days, Local, NaiveDate};
 
 use crate::Fout;
 
@@ -10,6 +10,11 @@ const TOON_FORMAAT: &str = "%d-%m-%Y";
 /// Today's date in the local time zone.
 pub fn vandaag() -> NaiveDate {
     Local::now().date_naive()
+}
+
+/// The current calendar year.
+pub fn dit_jaar() -> i32 {
+    vandaag().year()
 }
 
 /// Parses a typed date "dd-mm-jjjj"; day and month may have one digit.

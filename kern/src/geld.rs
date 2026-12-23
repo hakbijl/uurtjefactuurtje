@@ -65,13 +65,7 @@ fn parse_decimaal(tekst: &str, decimalen: u32) -> Result<i64, String> {
     };
     let (geheel, fractie) = zonder_teken.split_once(',').unwrap_or((zonder_teken, ""));
 
-    let ongeldig = || {
-        format!(
-            "\"{}\" is geen geldig getal. Gebruik een komma voor decimalen en een punt \
-             alleen voor duizendtallen, bijvoorbeeld 1.234,56.",
-            tekst.trim()
-        )
-    };
+    let ongeldig = || "Geen geldig getal. Schrijf bijvoorbeeld 1.234,56.".to_string();
     if (geheel.is_empty() && fractie.is_empty())
         || !geldig_geheel_deel(geheel)
         || !fractie.bytes().all(|b| b.is_ascii_digit())

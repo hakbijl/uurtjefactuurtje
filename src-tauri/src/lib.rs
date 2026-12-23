@@ -21,12 +21,43 @@ pub struct Staat {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let staat = open_staat(app.handle())?;
             app.manage(staat);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::database_pad])
+        .invoke_handler(tauri::generate_handler![
+            commands::database_pad,
+            commands::vandaag,
+            commands::dit_jaar,
+            commands::instellingen_lezen,
+            commands::instellingen_bewaren,
+            commands::logo_kiezen,
+            commands::logo_verwijderen,
+            commands::nummerreeks_lezen,
+            commands::nummerreeks_instellen,
+            commands::klanten_lijst,
+            commands::klanten_zoeken,
+            commands::klant_toevoegen,
+            commands::klant_wijzigen,
+            commands::klant_archiveren,
+            commands::klant_uit_archief,
+            commands::klant_verwijderen,
+            commands::facturen_lijst,
+            commands::kor_overzicht,
+            commands::jaren,
+            commands::factuur_haal,
+            commands::bereken,
+            commands::concept_maken,
+            commands::concept_wijzigen,
+            commands::concept_verwijderen,
+            commands::definitief_maken,
+            commands::crediteren,
+            commands::betaald_markeren,
+            commands::betaling_ongedaan,
+            commands::regel_suggesties,
+        ])
         .run(tauri::generate_context!())
         .expect("Uurtje Factuurtje kon niet starten");
 }

@@ -10,6 +10,7 @@ pub mod instellingen;
 pub mod klanten;
 pub mod omzet;
 pub mod validatie;
+pub mod weergave;
 
 pub use fout::Fout;
 pub use rusqlite::Connection;
