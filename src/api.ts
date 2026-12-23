@@ -210,6 +210,8 @@ export const api = {
   kostWijzigen: (id: number, invoer: KostInvoer) =>
     invoke<number>("kost_wijzigen", { id, invoer }),
   kostVerwijderen: (id: number) => invoke<void>("kost_verwijderen", { id }),
+  /** Returns the saved path, or null when the save dialog was cancelled. */
+  pdfOpslaan: (id: number) => invoke<string | null>("pdf_opslaan", { id }),
   bonKiezen: (id: number) => invoke<BonType | null>("bon_kiezen", { id }),
   bonBekijken: (id: number) => invoke<void>("bon_bekijken", { id }),
   bonVerwijderen: (id: number) => invoke<void>("bon_verwijderen", { id }),

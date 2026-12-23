@@ -82,3 +82,16 @@ pub fn totaal_centen(conn: &Connection, id: i64) -> i64 {
     )
     .unwrap()
 }
+
+/// Text of a pdf per page, with runs of whitespace collapsed to one space.
+pub fn pdf_paginas(pdf: &[u8]) -> Vec<String> {
+    pdf_extract::extract_text_from_mem_by_pages(pdf)
+        .unwrap()
+        .iter()
+        .map(|pagina| pagina.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+pub fn pdf_tekst(pdf: &[u8]) -> String {
+    pdf_paginas(pdf).join(" ")
+}
