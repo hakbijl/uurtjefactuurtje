@@ -255,6 +255,21 @@ button.verwijder:hover {
   margin-top: 1rem;
 }
 
+/* Actions under an invoice: the primary action trails, under the total, as in the
+   dialogs; a destructive action stands apart on the leading edge. */
+.knoppen.acties {
+  justify-content: flex-end;
+}
+
+.knoppen .apart {
+  margin-right: auto;
+}
+
+.acties + .status {
+  margin-top: 0.5rem;
+  text-align: right;
+}
+
 .terug {
   margin: 0 0 0.75rem;
 }
