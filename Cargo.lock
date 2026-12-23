@@ -2713,7 +2713,7 @@ dependencies = [
 
 [[package]]
 name = "kern"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "pdf-extract",
@@ -6116,7 +6116,7 @@ dependencies = [
 
 [[package]]
 name = "uurtjefactuurtje"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "kern",
  "tauri",
