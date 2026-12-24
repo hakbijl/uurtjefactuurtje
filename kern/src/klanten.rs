@@ -3,8 +3,8 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
+use crate::Fout;
 use crate::fout::Veldfout;
-use crate::{Fout, validatie};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Klant {
@@ -154,34 +154,21 @@ fn vereis_gevonden(gewijzigd: usize, id: i64) -> Result<(), Fout> {
     Ok(())
 }
 
+/// Only the name is required; the address is checked when an invoice is made final.
 fn controleer(invoer: &KlantInvoer) -> Result<KlantInvoer, Fout> {
-    let mut fouten = Vec::new();
-    let mut verplicht = |veld: &str, tekst: &str, naam: &str| {
-        let tekst = tekst.trim();
-        if tekst.is_empty() {
-            fouten.push(Veldfout::nieuw(veld, format!("Vul {naam} in.")));
-        }
-        tekst.to_string()
-    };
-    let naam = verplicht("naam", &invoer.naam, "de naam");
-    let adres = verplicht("adres", &invoer.adres, "het adres");
-    let plaats = verplicht("plaats", &invoer.plaats, "de plaats");
-    let postcode = match validatie::postcode(&invoer.postcode) {
-        Ok(postcode) => postcode,
-        Err(melding) => {
-            fouten.push(Veldfout::nieuw("postcode", melding));
-            invoer.postcode.trim().to_string()
-        }
-    };
-    if !fouten.is_empty() {
-        return Err(Fout::Validatie(fouten));
+    let naam = invoer.naam.trim().to_string();
+    if naam.is_empty() {
+        return Err(Fout::Validatie(vec![Veldfout::nieuw(
+            "naam",
+            "Vul de naam in.",
+        )]));
     }
     Ok(KlantInvoer {
         naam,
         tav: invoer.tav.trim().to_string(),
-        adres,
-        postcode,
-        plaats,
+        adres: invoer.adres.trim().to_string(),
+        postcode: invoer.postcode.trim().to_string(),
+        plaats: invoer.plaats.trim().to_string(),
         email: invoer.email.trim().to_string(),
     })
 }

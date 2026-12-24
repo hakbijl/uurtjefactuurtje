@@ -62,8 +62,17 @@ pub enum Fout {
     #[error("{}", waarschuwingen(.0))]
     BevestigingNodig(Vec<Melding>),
 
-    #[error("Een definitieve factuur kan niet worden gewijzigd of verwijderd.")]
+    #[error("Een definitieve factuur kan niet worden gewijzigd.")]
     Onveranderlijk,
+
+    #[error(
+        "Alleen de laatste definitieve factuur van een jaar kan worden verwijderd. \
+         Maak voor deze factuur een creditfactuur."
+    )]
+    NietLaatsteFactuur,
+
+    #[error("Bij deze factuur hoort een creditfactuur. Verwijder die eerst.")]
+    HeeftCreditfactuur,
 
     #[error("Dit kan alleen bij een definitieve factuur.")]
     NietDefinitief,
@@ -126,11 +135,11 @@ mod tests {
 
     #[test]
     fn vorm_voor_de_interface() {
-        let validatie = Fout::Validatie(vec![Veldfout::nieuw("kvk", "Vul 8 cijfers in.")]);
+        let validatie = Fout::Validatie(vec![Veldfout::nieuw("kor_grens", "Vul een bedrag in.")]);
         let json = serde_json::to_value(&validatie).unwrap();
         assert_eq!(json["soort"], "validatie");
-        assert_eq!(json["velden"][0]["veld"], "kvk");
-        assert_eq!(json["melding"], "Controleer de invoer: Vul 8 cijfers in.");
+        assert_eq!(json["velden"][0]["veld"], "kor_grens");
+        assert_eq!(json["melding"], "Controleer de invoer: Vul een bedrag in.");
 
         let bevestiging = Fout::BevestigingNodig(vec![Melding {
             soort: Waarschuwing::KorGrens,

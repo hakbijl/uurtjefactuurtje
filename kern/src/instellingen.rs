@@ -4,7 +4,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use crate::fout::Veldfout;
-use crate::{Fout, geld, validatie};
+use crate::{Fout, geld};
 
 /// Stored settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,7 +14,6 @@ pub struct Instellingen {
     pub postcode: String,
     pub plaats: String,
     pub kvk: String,
-    pub btw_id: String,
     pub iban: String,
     pub tenaamstelling: String,
     pub email: String,
@@ -25,7 +24,7 @@ pub struct Instellingen {
     pub kor_grens_centen: i64,
 }
 
-/// Settings as typed in the form; numbers are still text.
+/// Settings as shown in the form; numbers in Dutch notation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstellingenInvoer {
     pub bedrijfsnaam: String,
@@ -33,7 +32,6 @@ pub struct InstellingenInvoer {
     pub postcode: String,
     pub plaats: String,
     pub kvk: String,
-    pub btw_id: String,
     pub iban: String,
     pub tenaamstelling: String,
     pub email: String,
@@ -44,11 +42,59 @@ pub struct InstellingenInvoer {
     pub kor_grens: String,
 }
 
+/// One setting, named as in [`InstellingenInvoer`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Veld {
+    Bedrijfsnaam,
+    Adres,
+    Postcode,
+    Plaats,
+    Kvk,
+    Iban,
+    Tenaamstelling,
+    Email,
+    Telefoon,
+    BetaaltermijnDagen,
+    Voettekst,
+    Vrijstellingstekst,
+    KorGrens,
+}
+
+impl Veld {
+    /// Column in `instellingen`; a fixed name, never user input.
+    fn kolom(self) -> &'static str {
+        match self {
+            Veld::Bedrijfsnaam => "bedrijfsnaam",
+            Veld::Adres => "adres",
+            Veld::Postcode => "postcode",
+            Veld::Plaats => "plaats",
+            Veld::Kvk => "kvk",
+            Veld::Iban => "iban",
+            Veld::Tenaamstelling => "tenaamstelling",
+            Veld::Email => "email",
+            Veld::Telefoon => "telefoon",
+            Veld::BetaaltermijnDagen => "betaaltermijn_dagen",
+            Veld::Voettekst => "voettekst",
+            Veld::Vrijstellingstekst => "vrijstellingstekst",
+            Veld::KorGrens => "kor_grens_centen",
+        }
+    }
+
+    /// Field name in the form.
+    fn naam(self) -> &'static str {
+        match self {
+            Veld::KorGrens => "kor_grens",
+            veld => veld.kolom(),
+        }
+    }
+}
+
 const MAX_BETAALTERMIJN_DAGEN: u32 = 9999;
 
 pub fn lees(conn: &Connection) -> Result<Instellingen, Fout> {
     let instellingen = conn.query_row(
-        "SELECT bedrijfsnaam, adres, postcode, plaats, kvk, btw_id, iban, tenaamstelling,
+        "SELECT bedrijfsnaam, adres, postcode, plaats, kvk, iban, tenaamstelling,
                 email, telefoon, betaaltermijn_dagen, voettekst, vrijstellingstekst,
                 kor_grens_centen
          FROM instellingen WHERE id = 1",
@@ -60,146 +106,75 @@ pub fn lees(conn: &Connection) -> Result<Instellingen, Fout> {
                 postcode: r.get(2)?,
                 plaats: r.get(3)?,
                 kvk: r.get(4)?,
-                btw_id: r.get(5)?,
-                iban: r.get(6)?,
-                tenaamstelling: r.get(7)?,
-                email: r.get(8)?,
-                telefoon: r.get(9)?,
-                betaaltermijn_dagen: r.get(10)?,
-                voettekst: r.get(11)?,
-                vrijstellingstekst: r.get(12)?,
-                kor_grens_centen: r.get(13)?,
+                iban: r.get(5)?,
+                tenaamstelling: r.get(6)?,
+                email: r.get(7)?,
+                telefoon: r.get(8)?,
+                betaaltermijn_dagen: r.get(9)?,
+                voettekst: r.get(10)?,
+                vrijstellingstekst: r.get(11)?,
+                kor_grens_centen: r.get(12)?,
             })
         },
     )?;
     Ok(instellingen)
 }
 
-/// The stored settings as form input, with numbers in Dutch notation.
-pub fn als_invoer(instellingen: &Instellingen) -> InstellingenInvoer {
-    InstellingenInvoer {
-        bedrijfsnaam: instellingen.bedrijfsnaam.clone(),
-        adres: instellingen.adres.clone(),
-        postcode: instellingen.postcode.clone(),
-        plaats: instellingen.plaats.clone(),
-        kvk: instellingen.kvk.clone(),
-        btw_id: instellingen.btw_id.clone(),
-        iban: instellingen.iban.clone(),
-        tenaamstelling: instellingen.tenaamstelling.clone(),
-        email: instellingen.email.clone(),
-        telefoon: instellingen.telefoon.clone(),
+/// Settings as form input.
+pub fn formulier(conn: &Connection) -> Result<InstellingenInvoer, Fout> {
+    let instellingen = lees(conn)?;
+    Ok(InstellingenInvoer {
+        bedrijfsnaam: instellingen.bedrijfsnaam,
+        adres: instellingen.adres,
+        postcode: instellingen.postcode,
+        plaats: instellingen.plaats,
+        kvk: instellingen.kvk,
+        iban: instellingen.iban,
+        tenaamstelling: instellingen.tenaamstelling,
+        email: instellingen.email,
+        telefoon: instellingen.telefoon,
         betaaltermijn_dagen: instellingen.betaaltermijn_dagen.to_string(),
-        voettekst: instellingen.voettekst.clone(),
-        vrijstellingstekst: instellingen.vrijstellingstekst.clone(),
+        voettekst: instellingen.voettekst,
+        vrijstellingstekst: instellingen.vrijstellingstekst,
         kor_grens: geld::bedrag_als_invoer(instellingen.kor_grens_centen),
-    }
-}
-
-/// Validates and stores the settings. Optional fields may be empty; filled-in fields
-/// must have a valid format. Fields required on an invoice are checked when an
-/// invoice is made final, so incomplete settings can still be saved.
-pub fn bewaar(conn: &Connection, invoer: &InstellingenInvoer) -> Result<(), Fout> {
-    let instellingen = controleer(invoer)?;
-    conn.execute(
-        "UPDATE instellingen SET
-             bedrijfsnaam = ?1, adres = ?2, postcode = ?3, plaats = ?4, kvk = ?5, btw_id = ?6,
-             iban = ?7, tenaamstelling = ?8, email = ?9, telefoon = ?10,
-             betaaltermijn_dagen = ?11, voettekst = ?12, vrijstellingstekst = ?13,
-             kor_grens_centen = ?14
-         WHERE id = 1",
-        params![
-            instellingen.bedrijfsnaam,
-            instellingen.adres,
-            instellingen.postcode,
-            instellingen.plaats,
-            instellingen.kvk,
-            instellingen.btw_id,
-            instellingen.iban,
-            instellingen.tenaamstelling,
-            instellingen.email,
-            instellingen.telefoon,
-            instellingen.betaaltermijn_dagen,
-            instellingen.voettekst,
-            instellingen.vrijstellingstekst,
-            instellingen.kor_grens_centen,
-        ],
-    )?;
-    Ok(())
-}
-
-fn controleer(invoer: &InstellingenInvoer) -> Result<Instellingen, Fout> {
-    let mut fouten = Vec::new();
-    let mut optioneel = |veld: &str, tekst: &str, controle: fn(&str) -> Result<String, String>| {
-        let tekst = tekst.trim();
-        if tekst.is_empty() {
-            return String::new();
-        }
-        controle(tekst).unwrap_or_else(|melding| {
-            fouten.push(Veldfout::nieuw(veld, melding));
-            tekst.to_string()
-        })
-    };
-    let postcode = optioneel("postcode", &invoer.postcode, validatie::postcode);
-    let kvk = optioneel("kvk", &invoer.kvk, validatie::kvk);
-    let btw_id = optioneel("btw_id", &invoer.btw_id, validatie::btw_id);
-    let iban = optioneel("iban", &invoer.iban, validatie::iban);
-
-    let betaaltermijn_dagen = match invoer.betaaltermijn_dagen.trim().parse::<u32>() {
-        Ok(dagen) if (1..=MAX_BETAALTERMIJN_DAGEN).contains(&dagen) => dagen,
-        _ => {
-            fouten.push(Veldfout::nieuw(
-                "betaaltermijn_dagen",
-                "Vul de betaaltermijn in als een heel aantal dagen, bijvoorbeeld 30.",
-            ));
-            0
-        }
-    };
-    let kor_grens_centen = match geld::parse_bedrag(&invoer.kor_grens) {
-        Ok(centen) if centen > 0 => centen,
-        Ok(_) => {
-            fouten.push(Veldfout::nieuw(
-                "kor_grens",
-                "De KOR-grens moet positief zijn.",
-            ));
-            0
-        }
-        Err(melding) => {
-            fouten.push(Veldfout::nieuw("kor_grens", melding));
-            0
-        }
-    };
-    let vrijstellingstekst = invoer.vrijstellingstekst.trim().to_string();
-    if vrijstellingstekst.is_empty() {
-        fouten.push(Veldfout::nieuw(
-            "vrijstellingstekst",
-            "De vrijstellingstekst mag niet leeg zijn.",
-        ));
-    }
-
-    if !fouten.is_empty() {
-        return Err(Fout::Validatie(fouten));
-    }
-    Ok(Instellingen {
-        bedrijfsnaam: invoer.bedrijfsnaam.trim().to_string(),
-        adres: invoer.adres.trim().to_string(),
-        postcode,
-        plaats: invoer.plaats.trim().to_string(),
-        kvk,
-        btw_id,
-        iban,
-        tenaamstelling: invoer.tenaamstelling.trim().to_string(),
-        email: invoer.email.trim().to_string(),
-        telefoon: invoer.telefoon.trim().to_string(),
-        betaaltermijn_dagen,
-        voettekst: invoer.voettekst.trim().to_string(),
-        vrijstellingstekst,
-        kor_grens_centen,
     })
 }
 
-/// Settings as form input.
-pub fn formulier(conn: &Connection) -> Result<InstellingenInvoer, Fout> {
-    Ok(als_invoer(&lees(conn)?))
+/// Stores one setting as typed (trimmed) and returns it as the form shows it.
+/// Only numbers and the exemption text are checked; details an invoice requires
+/// are checked when an invoice is made final.
+pub fn bewaar_veld(conn: &Connection, veld: Veld, waarde: &str) -> Result<String, Fout> {
+    let waarde = waarde.trim();
+    let fout = |melding: &str| Fout::Validatie(vec![Veldfout::nieuw(veld.naam(), melding)]);
+    let sql = format!("UPDATE instellingen SET {} = ?1 WHERE id = 1", veld.kolom());
+    match veld {
+        Veld::BetaaltermijnDagen => {
+            let dagen = waarde
+                .parse::<u32>()
+                .ok()
+                .filter(|dagen| (1..=MAX_BETAALTERMIJN_DAGEN).contains(dagen))
+                .ok_or_else(|| {
+                    fout("Vul de betaaltermijn in als een heel aantal dagen, bijvoorbeeld 30.")
+                })?;
+            conn.execute(&sql, params![dagen])?;
+            Ok(dagen.to_string())
+        }
+        Veld::KorGrens => {
+            let centen = geld::parse_bedrag(waarde).map_err(|melding| fout(&melding))?;
+            if centen <= 0 {
+                return Err(fout("De KOR-grens moet positief zijn."));
+            }
+            conn.execute(&sql, params![centen])?;
+            Ok(geld::bedrag_als_invoer(centen))
+        }
+        Veld::Vrijstellingstekst if waarde.is_empty() => {
+            Err(fout("De vrijstellingstekst mag niet leeg zijn."))
+        }
+        _ => {
+            conn.execute(&sql, params![waarde])?;
+            Ok(waarde.to_string())
+        }
+    }
 }
 
 /// Descriptions of own details that an invoice requires but are still empty.
@@ -229,24 +204,37 @@ mod tests {
     use crate::db;
 
     #[test]
-    fn opslaan_normaliseert_en_valideert() {
+    fn veld_voor_veld_bewaren() {
         let conn = db::open_in_geheugen().unwrap();
-        let mut invoer = als_invoer(&lees(&conn).unwrap());
-        invoer.postcode = "1234ab".to_string();
-        invoer.iban = "nl91abna0417164300".to_string();
-        invoer.kor_grens = "25.000".to_string();
-        bewaar(&conn, &invoer).unwrap();
+        assert_eq!(
+            bewaar_veld(&conn, Veld::Postcode, " 1234ab ").unwrap(),
+            "1234ab"
+        );
+        assert_eq!(bewaar_veld(&conn, Veld::Kvk, "123").unwrap(), "123");
+        assert_eq!(
+            bewaar_veld(&conn, Veld::KorGrens, "25.000").unwrap(),
+            "25.000,00"
+        );
+        assert_eq!(
+            bewaar_veld(&conn, Veld::BetaaltermijnDagen, "14").unwrap(),
+            "14"
+        );
         let opgeslagen = lees(&conn).unwrap();
-        assert_eq!(opgeslagen.postcode, "1234 AB");
-        assert_eq!(opgeslagen.iban, "NL91 ABNA 0417 1643 00");
+        assert_eq!(opgeslagen.postcode, "1234ab");
+        assert_eq!(opgeslagen.kvk, "123");
         assert_eq!(opgeslagen.kor_grens_centen, 2_500_000);
+        assert_eq!(opgeslagen.betaaltermijn_dagen, 14);
 
-        invoer.kvk = "123".to_string();
-        invoer.vrijstellingstekst = "  ".to_string();
-        let Err(Fout::Validatie(fouten)) = bewaar(&conn, &invoer) else {
-            panic!("expected a validation error");
-        };
-        let velden: Vec<&str> = fouten.iter().map(|f| f.veld.as_str()).collect();
-        assert_eq!(velden, ["kvk", "vrijstellingstekst"]);
+        for (veld, waarde, naam) in [
+            (Veld::Vrijstellingstekst, "  ", "vrijstellingstekst"),
+            (Veld::KorGrens, "0", "kor_grens"),
+            (Veld::BetaaltermijnDagen, "dertig", "betaaltermijn_dagen"),
+        ] {
+            let Err(Fout::Validatie(fouten)) = bewaar_veld(&conn, veld, waarde) else {
+                panic!("expected a validation error for {veld:?}");
+            };
+            assert_eq!(fouten[0].veld, naam);
+        }
+        assert_eq!(lees(&conn).unwrap(), opgeslagen);
     }
 }

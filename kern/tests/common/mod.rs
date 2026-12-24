@@ -3,21 +3,24 @@
 #![allow(dead_code)]
 
 use kern::facturen::{self, ConceptInvoer, RegelInvoer};
+use kern::instellingen::{self, Veld};
 use kern::klanten::{self, KlantInvoer};
-use kern::{Connection, db, instellingen};
+use kern::{Connection, datum, db};
 
 /// In-memory database with complete own details.
 pub fn database() -> Connection {
     let conn = db::open_in_geheugen().unwrap();
-    let mut invoer = instellingen::als_invoer(&instellingen::lees(&conn).unwrap());
-    invoer.bedrijfsnaam = "Muziekles Jansen".to_string();
-    invoer.adres = "Dorpsstraat 1".to_string();
-    invoer.postcode = "1234 AB".to_string();
-    invoer.plaats = "Ergens".to_string();
-    invoer.kvk = "12345678".to_string();
-    invoer.iban = "NL91 ABNA 0417 1643 00".to_string();
-    invoer.tenaamstelling = "J. Jansen".to_string();
-    instellingen::bewaar(&conn, &invoer).unwrap();
+    for (veld, waarde) in [
+        (Veld::Bedrijfsnaam, "Muziekles Jansen"),
+        (Veld::Adres, "Dorpsstraat 1"),
+        (Veld::Postcode, "1234 AB"),
+        (Veld::Plaats, "Ergens"),
+        (Veld::Kvk, "12345678"),
+        (Veld::Iban, "NL91 ABNA 0417 1643 00"),
+        (Veld::Tenaamstelling, "J. Jansen"),
+    ] {
+        instellingen::bewaar_veld(&conn, veld, waarde).unwrap();
+    }
     conn
 }
 
@@ -53,13 +56,26 @@ pub fn concept_invoer(klant_id: i64, datum: &str, regels: &[(&str, &str, &str)])
     }
 }
 
+/// Date passed as "today" when a test saves a concept.
+pub fn vandaag() -> chrono::NaiveDate {
+    datum::parse("01-01-2026").unwrap()
+}
+
+/// Saves `invoer` as a concept (new when `id` is None) and asserts that all of it
+/// was stored.
+pub fn bewaar(conn: &mut Connection, id: Option<i64>, invoer: &ConceptInvoer) -> i64 {
+    let bewaard = facturen::bewaar_concept(conn, id, invoer, vandaag()).unwrap();
+    assert_eq!(bewaard.fouten, []);
+    bewaard.id
+}
+
 pub fn concept(
     conn: &mut Connection,
     klant_id: i64,
     datum: &str,
     regels: &[(&str, &str, &str)],
 ) -> i64 {
-    facturen::maak_concept(conn, &concept_invoer(klant_id, datum, regels)).unwrap()
+    bewaar(conn, None, &concept_invoer(klant_id, datum, regels))
 }
 
 /// Final invoice without warnings; returns (id, number).

@@ -564,6 +564,16 @@ table.regels td.getal input {
   position: relative;
 }
 
+.klantkeuze {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.klantkeuze .combobox {
+  flex: 1;
+}
+
 .keuzelijst {
   position: absolute;
   z-index: 10;

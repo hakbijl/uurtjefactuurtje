@@ -111,12 +111,94 @@ fn concept_wijzigen_tot_het_definitief_is() {
         "11-03-2026",
         &[("Les", "1", "40"), ("Uren", "1,75", "45")],
     );
-    facturen::wijzig_concept(&mut conn, id, &nieuw).unwrap();
+    bewaar(&mut conn, Some(id), &nieuw);
     assert_eq!(totaal_centen(&conn, id), 11_875);
 
     facturen::maak_definitief(&mut conn, id, &[]).unwrap();
     assert!(matches!(
-        facturen::wijzig_concept(&mut conn, id, &nieuw),
+        facturen::bewaar_concept(&mut conn, Some(id), &nieuw, vandaag()),
         Err(Fout::Onveranderlijk)
     ));
+}
+
+#[test]
+fn onvolledig_concept_wordt_bewaard_maar_niet_definitief() {
+    let mut conn = database();
+    let klant_id = klant(&conn, "Koor De Lijster");
+    let mut invoer = concept_invoer(
+        klant_id,
+        "10-03-2026",
+        &[("Les", "1", "40"), ("Uren", "", "45"), ("", "", "")],
+    );
+    let id = bewaar(&mut conn, None, &invoer);
+    let regels = facturen::lees_regels(&conn, id).unwrap();
+    assert_eq!(regels.len(), 2, "a blank line is not stored");
+    assert_eq!(regels[1].aantal_duizendsten, None);
+    assert_eq!(regels[1].stukprijs_centen, Some(4_500));
+    assert_eq!(totaal_centen(&conn, id), 4_000);
+
+    // Unreadable input is reported and left out; an unreadable date keeps the old one.
+    invoer.factuurdatum = "31-02-2026".to_string();
+    invoer.regels[1].aantal = "twee".to_string();
+    let bewaard = facturen::bewaar_concept(&mut conn, Some(id), &invoer, vandaag()).unwrap();
+    let velden: Vec<&str> = bewaard.fouten.iter().map(|f| f.veld.as_str()).collect();
+    assert_eq!(velden, ["factuurdatum", "regels.1.aantal"]);
+    assert_eq!(
+        kern::weergave::haal(&conn, id).unwrap().factuurdatum,
+        "10-03-2026"
+    );
+
+    let Err(Fout::OntbrekendeGegevens(ontbrekend)) = facturen::controleer_definitief(&conn, id)
+    else {
+        panic!("expected missing details");
+    };
+    assert_eq!(ontbrekend, ["het aantal op regel 2"]);
+    assert!(
+        conn.execute(
+            "UPDATE facturen SET status = 'definitief', nummer = '2026-001' WHERE id = ?1",
+            [id],
+        )
+        .is_err(),
+        "the database refuses an incomplete line too"
+    );
+
+    invoer.factuurdatum = "10-03-2026".to_string();
+    invoer.regels[1].aantal = "2".to_string();
+    bewaar(&mut conn, Some(id), &invoer);
+    assert_eq!(totaal_centen(&conn, id), 13_000);
+    assert_eq!(
+        facturen::maak_definitief(&mut conn, id, &[]).unwrap(),
+        "2026-001"
+    );
+}
+
+#[test]
+fn factuur_met_creditfactuur_niet_verwijderen() {
+    let mut conn = database();
+    let klant_id = klant(&conn, "Koor De Lijster");
+    let (id, _) = definitief(&mut conn, klant_id, "10-03-2026", &[("Les", "1", "40")]);
+    let credit =
+        facturen::crediteer(&mut conn, id, kern::datum::parse("11-03-2026").unwrap()).unwrap();
+    assert!(matches!(
+        facturen::verwijder(&mut conn, id),
+        Err(Fout::HeeftCreditfactuur)
+    ));
+    facturen::verwijder(&mut conn, credit).unwrap();
+    facturen::verwijder(&mut conn, id).unwrap();
+    let (_, nummer) = definitief(&mut conn, klant_id, "12-03-2026", &[("Les", "1", "40")]);
+    assert_eq!(nummer, "2026-001");
+}
+
+#[test]
+fn klant_alleen_naam_verplicht() {
+    let conn = database();
+    let mut invoer = klant_invoer("Koor De Lijster", "");
+    invoer.postcode = "onbekend".to_string();
+    invoer.plaats = String::new();
+    klanten::voeg_toe(&conn, &invoer).unwrap();
+    invoer.naam = "  ".to_string();
+    let Err(Fout::Validatie(fouten)) = klanten::voeg_toe(&conn, &invoer) else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(fouten[0].veld, "naam");
 }

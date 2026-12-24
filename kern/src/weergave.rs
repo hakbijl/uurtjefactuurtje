@@ -83,6 +83,8 @@ pub struct FactuurWeergave {
     pub leverdatum: String,
     pub vervaldatum: String,
     pub betaald_op: Option<String>,
+    /// Whether `facturen::verwijder` would delete this invoice.
+    pub verwijderbaar: bool,
     pub regels: Vec<RegelWeergave>,
     pub totaal: String,
     pub vrijstellingstekst: String,
@@ -175,10 +177,22 @@ pub fn haal(conn: &Connection, id: i64) -> Result<FactuurWeergave, Fout> {
         .into_iter()
         .map(|regel| RegelWeergave {
             omschrijving: regel.omschrijving,
-            aantal: geld::formatteer_aantal(regel.aantal_duizendsten),
-            stukprijs: geld::formatteer_bedrag(regel.stukprijs_centen),
-            stukprijs_invoer: geld::bedrag_als_invoer(regel.stukprijs_centen),
-            regeltotaal: geld::formatteer_bedrag(regel.regeltotaal_centen),
+            aantal: regel
+                .aantal_duizendsten
+                .map(geld::formatteer_aantal)
+                .unwrap_or_default(),
+            stukprijs: regel
+                .stukprijs_centen
+                .map(geld::formatteer_bedrag)
+                .unwrap_or_default(),
+            stukprijs_invoer: regel
+                .stukprijs_centen
+                .map(geld::bedrag_als_invoer)
+                .unwrap_or_default(),
+            regeltotaal: regel
+                .regeltotaal_centen
+                .map(geld::formatteer_bedrag)
+                .unwrap_or_default(),
         })
         .collect();
     let gegevens = match status {
@@ -197,6 +211,7 @@ pub fn haal(conn: &Connection, id: i64) -> Result<FactuurWeergave, Fout> {
         leverdatum: toon_db_datum(&leverdatum)?,
         vervaldatum: gegevens.vervaldatum,
         betaald_op: betaald_op.as_deref().map(toon_db_datum).transpose()?,
+        verwijderbaar: facturen::is_verwijderbaar(conn, id)?,
         regels,
         totaal: geld::formatteer_bedrag(totaal),
         vrijstellingstekst: gegevens.vrijstellingstekst,
@@ -280,7 +295,7 @@ fn actuele_gegevens(
             postcode: i.postcode,
             plaats: i.plaats,
             kvk: i.kvk,
-            btw_id: i.btw_id,
+            btw_id: String::new(),
             iban: i.iban,
             tenaamstelling: i.tenaamstelling,
             email: i.email,

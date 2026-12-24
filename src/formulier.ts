@@ -1,5 +1,6 @@
 // Form fields and display of validation errors from Rust next to their fields.
 
+import type { Veldfout } from "./api";
 import { isFoutData } from "./api";
 import { el, nieuwId } from "./dom";
 
@@ -72,23 +73,43 @@ export function toonVeldfouten(container: ParentNode, fout: unknown): boolean {
   if (!isFoutData(fout) || fout.soort !== "validatie") {
     return false;
   }
+  const allesGetoond = markeerVeldfouten(container, fout.velden);
+  container.querySelector<Invoerveld>("[aria-invalid]")?.focus();
+  return allesGetoond;
+}
+
+/**
+ * Replaces the shown field errors in `container` by `velden`, without moving focus.
+ * Returns false when a field is not in `container`.
+ */
+export function markeerVeldfouten(container: ParentNode, velden: Veldfout[]): boolean {
+  wisVeldfouten(container);
   let allesGetoond = true;
-  let eerste: Invoerveld | null = null;
-  for (const { veld: naam, melding } of fout.velden) {
+  for (const { veld: naam, melding } of velden) {
     const invoer = container.querySelector(`[name="${CSS.escape(naam)}"]`);
-    const ruimte = invoer ? document.getElementById(`${invoer.id}-fout`) : null;
     if (
       !(invoer instanceof HTMLInputElement || invoer instanceof HTMLTextAreaElement) ||
-      ruimte === null
+      document.getElementById(`${invoer.id}-fout`) === null
     ) {
       allesGetoond = false;
       continue;
     }
-    invoer.setAttribute("aria-invalid", "true");
-    ruimte.textContent = melding;
-    ruimte.hidden = false;
-    eerste ??= invoer;
+    zetVeldfout(invoer, melding);
   }
-  eerste?.focus();
   return allesGetoond;
+}
+
+/** Shows `melding` at `invoer` (made with `veld`, `tekstvak` or `foutRuimte`), or clears it when null. */
+export function zetVeldfout(invoer: Invoerveld, melding: string | null): void {
+  const ruimte = document.getElementById(`${invoer.id}-fout`);
+  if (ruimte === null) {
+    throw new Error(`Foutruimte voor ${invoer.name} ontbreekt`);
+  }
+  if (melding === null) {
+    invoer.removeAttribute("aria-invalid");
+  } else {
+    invoer.setAttribute("aria-invalid", "true");
+  }
+  ruimte.textContent = melding ?? "";
+  ruimte.hidden = melding === null;
 }
