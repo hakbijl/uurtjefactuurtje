@@ -94,6 +94,10 @@ pub enum Fout {
 
     #[error("De pdf kon niet worden gemaakt: {0}")]
     Pdf(String),
+    #[error("Deze factuur komt uit Moneybird. De pdf staat in Moneybird.")]
+    UitMoneybird,
+    #[error("De Moneybird-export kan niet worden overgenomen. {}", .0.join(" "))]
+    Moneybird(Vec<String>),
 
     #[error("Interne fout: {0}. Start het programma opnieuw.")]
     Intern(String),

@@ -9,6 +9,7 @@ use kern::facturen::{
 use kern::instellingen::{self, InstellingenInvoer, Veld};
 use kern::klanten::{self, Klant, KlantInvoer};
 use kern::kosten::{self, BonType, KostInvoer, KostenOverzicht};
+use kern::moneybird::{self, Overgenomen, Voorbeeld};
 use kern::omzet::{self, KorOverzicht};
 use kern::weergave::{self, FactuurSamenvatting, FactuurWeergave, Filter};
 use kern::{Connection, Fout, datum, pdf};
@@ -257,6 +258,52 @@ pub async fn pdf_opslaan(
         bron,
     })?;
     Ok(Some(pad.display().to_string()))
+}
+
+/// Lets the user pick one or more yearly Moneybird exports, reads them and returns
+/// what would be taken over. Returns `None` when the dialog is cancelled.
+#[tauri::command]
+pub async fn moneybird_kiezen(
+    app: tauri::AppHandle,
+    staat: State<'_, Staat>,
+) -> Result<Option<Voorbeeld>, Fout> {
+    let Some(gekozen) = app
+        .dialog()
+        .file()
+        .set_title("Moneybird-export kiezen")
+        .add_filter("Moneybird-export (zip)", &["zip"])
+        .blocking_pick_files()
+    else {
+        return Ok(None);
+    };
+    let paden = gekozen
+        .into_iter()
+        .map(|pad| {
+            pad.into_path()
+                .map_err(|fout| Fout::Intern(format!("onbruikbaar bestandspad: {fout}")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let exports = moneybird::lees(&paden)?;
+    let voorbeeld = moneybird::voorbeeld(&*db(&staat)?, &exports)?;
+    *wachtend(&staat)? = Some(exports);
+    Ok(Some(voorbeeld))
+}
+
+/// Takes over the exports chosen with `moneybird_kiezen`.
+#[tauri::command]
+pub fn moneybird_overnemen(staat: State<'_, Staat>) -> Result<Overgenomen, Fout> {
+    let exports = wachtend(&staat)?
+        .take()
+        .ok_or_else(|| Fout::Intern("er is geen Moneybird-export gekozen".to_string()))?;
+    moneybird::neem_over(&mut *db(&staat)?, &staat.kopiemap, &exports)
+}
+
+fn wachtend<'a>(
+    staat: &'a State<'_, Staat>,
+) -> Result<MutexGuard<'a, Option<Vec<moneybird::Jaarexport>>>, Fout> {
+    staat.moneybird.lock().map_err(|_| {
+        Fout::Intern("de Moneybird-export is vergrendeld na een eerdere fout".to_string())
+    })
 }
 
 /// Lets the user pick a receipt file and stores it with the cost entry.

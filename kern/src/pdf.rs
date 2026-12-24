@@ -45,7 +45,11 @@ pub fn maak(conn: &Connection, id: i64) -> Result<Vec<u8>, Fout> {
 }
 
 /// Renders an invoice view as a pdf. A concept carries the word "CONCEPT" on every page.
+/// An invoice taken over from Moneybird has no pdf here: its pdf is in Moneybird.
 pub fn render(factuur: &FactuurWeergave) -> Result<Vec<u8>, Fout> {
+    if factuur.overgenomen {
+        return Err(Fout::UitMoneybird);
+    }
     let gegevens = serde_json::to_vec(factuur)
         .map_err(|fout| Fout::Intern(format!("factuurgegevens niet te coderen: {fout}")))?;
     let wereld = Wereld {
@@ -57,7 +61,7 @@ pub fn render(factuur: &FactuurWeergave) -> Result<Vec<u8>, Fout> {
     typst_pdf::pdf(&document, &PdfOptions::default()).map_err(pdf_fout)
 }
 
-/// Suggested file name, e.g. "Factuur 2026-001 Koor De Lijster.pdf"; a concept gets
+/// Suggested file name, e.g. "Factuur 2026-0001 Koor De Lijster.pdf"; a concept gets
 /// "CONCEPT" instead of a number. Characters Windows does not allow are left out.
 pub fn bestandsnaam(factuur: &FactuurWeergave) -> String {
     let nummer = factuur.nummer.as_deref().unwrap_or("CONCEPT");

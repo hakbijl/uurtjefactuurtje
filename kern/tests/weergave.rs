@@ -34,7 +34,7 @@ fn lijst_filtert_en_toont_status() {
         teksten,
         ["Concept", "Niet betaald", "Betaald op 12-03-2026"]
     );
-    assert_eq!(alle[1].nummer.as_deref(), Some("2026-002"));
+    assert_eq!(alle[1].nummer.as_deref(), Some("2026-0002"));
     assert_eq!(alle[1].totaal, "€ 80,00");
     assert_eq!(alle[1].klant, "Koor De Lijster");
 }
@@ -58,7 +58,7 @@ fn weergave_van_concept_en_creditfactuur() {
     let credit_id =
         facturen::crediteer(&mut conn, id, datum::parse("20-03-2026").unwrap()).unwrap();
     let credit = weergave::haal(&conn, credit_id).unwrap();
-    assert_eq!(credit.credit_van.as_deref(), Some("2026-001"));
+    assert_eq!(credit.credit_van.as_deref(), Some("2026-0001"));
     assert_eq!(credit.regels[0].aantal, "-1,5");
     assert_eq!(credit.totaal, "€ -60,00");
 

@@ -265,7 +265,7 @@ fn nummer(conn: &Connection, id: i64) -> Result<Option<String>, Fout> {
     .ok_or(Fout::NietGevonden { wat: "Factuur", id })
 }
 
-/// Year and sequence number of an invoice number "JJJJ-NNN".
+/// Year and sequence number of an invoice number "JJJJ-NNNN".
 fn ontleed_nummer(nummer: &str) -> Result<(i32, i64), Fout> {
     let ongeldig = || Fout::OngeldigeOpslag(format!("factuurnummer {nummer:?}"));
     let (jaar, volgnummer) = nummer.split_once('-').ok_or_else(ongeldig)?;
@@ -345,7 +345,7 @@ pub fn controleer_definitief(conn: &Connection, id: i64) -> Result<Vec<Melding>,
 /// Makes a concept final: checks the required details, asks for confirmation of
 /// warnings not listed in `bevestigd`, assigns the next number of the invoice year and
 /// fixes a snapshot of the client and own details. All in one transaction.
-/// Returns the assigned number, e.g. "2026-001".
+/// Returns the assigned number, e.g. "2026-0001".
 pub fn maak_definitief(
     conn: &mut Connection,
     id: i64,
@@ -536,9 +536,10 @@ pub fn lees_regels(conn: &Connection, factuur_id: i64) -> Result<Vec<Regel>, Fou
     Ok(regels)
 }
 
-/// Invoice number "JJJJ-NNN".
+/// Invoice number "JJJJ-NNNN". Four digits, like Moneybird, so imported and new
+/// numbers look the same.
 fn factuurnummer(jaar: i32, volgnummer: i64) -> String {
-    format!("{jaar}-{volgnummer:03}")
+    format!("{jaar}-{volgnummer:04}")
 }
 
 fn waarschuwingen(

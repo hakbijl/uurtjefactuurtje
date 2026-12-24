@@ -60,7 +60,7 @@ fn t04_kor_grens() {
     let op_grens = concept(&mut conn, klant_id, "02-06-2026", &[("Les", "1", "250,00")]);
     assert_eq!(
         facturen::maak_definitief(&mut conn, op_grens, &[]).unwrap(),
-        "2026-002"
+        "2026-0002"
     );
     assert_eq!(omzet::jaaromzet(&conn, 2026).unwrap(), 2_000_000);
 
@@ -92,7 +92,7 @@ fn t04_kor_grens() {
     );
     assert_eq!(
         facturen::maak_definitief(&mut conn, boven_grens, &[Waarschuwing::KorGrens]).unwrap(),
-        "2026-002",
+        "2026-0002",
         "a refused attempt must not use up a number"
     );
 }
@@ -111,7 +111,13 @@ fn t05_nummering_zonder_gaten() {
     let (_, daarna) = definitief(&mut conn, klant_id, "05-01-2027", &regels);
     assert_eq!(
         [eerste, tweede, derde, nieuw_jaar, daarna],
-        ["2026-001", "2026-002", "2026-003", "2027-001", "2027-002"]
+        [
+            "2026-0001",
+            "2026-0002",
+            "2026-0003",
+            "2027-0001",
+            "2027-0002"
+        ]
     );
 }
 
@@ -201,7 +207,7 @@ fn t07_creditfactuur_heft_omzet_op() {
     let creditnummer = facturen::maak_definitief(&mut conn, credit, &[]).unwrap();
     assert_eq!(
         (nummer.as_str(), creditnummer.as_str()),
-        ("2026-001", "2026-002")
+        ("2026-0001", "2026-0002")
     );
     let credit_van: i64 = conn
         .query_row(

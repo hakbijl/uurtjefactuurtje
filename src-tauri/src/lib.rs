@@ -16,6 +16,10 @@ const KOPIEMAP: &str = "kopieen";
 pub struct Staat {
     pub db: Mutex<kern::Connection>,
     pub db_pad: PathBuf,
+    /// Folder for automatic copies of the database.
+    pub kopiemap: PathBuf,
+    /// Moneybird exports read and previewed, waiting for the user to confirm.
+    pub moneybird: Mutex<Option<Vec<kern::moneybird::Jaarexport>>>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -65,6 +69,8 @@ pub fn run() {
             commands::bon_verwijderen,
             commands::app_versie,
             commands::open_broncode,
+            commands::moneybird_kiezen,
+            commands::moneybird_overnemen,
         ])
         .run(tauri::generate_context!())
         .expect("Uurtje Factuurtje kon niet starten");
@@ -74,9 +80,12 @@ pub fn run() {
 fn open_staat(app: &tauri::AppHandle) -> Result<Staat, Box<dyn std::error::Error>> {
     let datamap = app.path().app_data_dir()?;
     let db_pad = datamap.join(DB_BESTAND);
-    let conn = kern::db::open(&db_pad, &datamap.join(KOPIEMAP))?;
+    let kopiemap = datamap.join(KOPIEMAP);
+    let conn = kern::db::open(&db_pad, &kopiemap)?;
     Ok(Staat {
         db: Mutex::new(conn),
         db_pad,
+        kopiemap,
+        moneybird: Mutex::new(None),
     })
 }
