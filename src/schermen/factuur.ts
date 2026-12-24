@@ -6,12 +6,15 @@ import type { Optie } from "../autocomplete";
 import { combobox } from "../autocomplete";
 import { bevestig, formulierDialoog, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
-import { foutRuimte, toonVeldfouten, veld, waarde, wisVeldfouten } from "../formulier";
+import { foutRuimte, markeerVeldfouten, toonVeldfouten, veld, waarde } from "../formulier";
 import { klantDialoog, legeKlant } from "../klantformulier";
 import type { Navigatie } from "../navigatie";
 
 /** Delay before the totals are recalculated while typing. */
 const REKEN_VERTRAGING_MS = 150;
+
+/** Delay after the last keystroke before a concept is saved. */
+const BEWAAR_VERTRAGING_MS = 500;
 
 const REGELDELEN = ["omschrijving", "aantal", "stukprijs"] as const;
 type Regeldeel = (typeof REGELDELEN)[number];
@@ -67,17 +70,38 @@ async function toonEditor(
 ): Promise<void> {
   let id = factuur?.id ?? null;
   let klantId = factuur?.klant_id ?? null;
-  let gewijzigd = false;
   const vandaag = factuur === null ? await api.vandaag() : "";
-  nav.bewaakVerlaten(
-    async () =>
-      !gewijzigd ||
+
+  // The concept saves itself: right away on a change, 500 ms after typing stops. A
+  // new invoice is stored at its first change. Saves run one after the other.
+  let gewijzigd = false;
+  let mislukt = false;
+  let bewaarTimer: number | undefined;
+  let bewaren: Promise<void> = Promise.resolve();
+  const bewaarNu = (): Promise<void> => {
+    window.clearTimeout(bewaarTimer);
+    if (gewijzigd) {
+      gewijzigd = false;
+      bewaren = bewaren.then(bewaarEenmaal);
+    }
+    return bewaren;
+  };
+  const bewaarStraks = (): void => {
+    gewijzigd = true;
+    window.clearTimeout(bewaarTimer);
+    bewaarTimer = window.setTimeout(() => void bewaarNu(), BEWAAR_VERTRAGING_MS);
+  };
+  nav.bewaakVerlaten(async () => {
+    await bewaarNu();
+    return (
+      !mislukt ||
       bevestig(
-        "Wijzigingen niet opgeslagen",
-        ["Je wijzigingen zijn nog niet opgeslagen. Wil je deze factuur verlaten zonder op te slaan?"],
-        "Verlaten zonder opslaan",
-      ),
-  );
+        "Factuur niet bewaard",
+        ["Je laatste wijzigingen konden niet worden bewaard. Wil je deze factuur toch verlaten?"],
+        "Toch verlaten",
+      )
+    );
+  });
 
   const titel = el("h1", {}, editorTitel(factuur));
   const status = el("p", { class: "status", role: "status" });
@@ -103,6 +127,7 @@ async function toonEditor(
     klantMelding.hidden = true;
     toonAdres(klant);
     gewijzigd = true;
+    void bewaarNu();
   };
   const nieuweKlant = async (naam: string): Promise<void> => {
     await klantDialoog("Nieuwe klant", legeKlant(naam), async (invoer) => {
@@ -126,14 +151,21 @@ async function toonEditor(
     }
     return opties;
   });
+  const nieuweKlantKnop = knop("Nieuwe klant…", "", () =>
+    nieuweKlant(klantId === null ? klantInvoer.value.trim() : ""),
+  );
   klantInvoer.addEventListener("input", () => {
     klantId = null;
     toonAdres(null);
   });
-  klantInvoer.addEventListener("blur", () => {
-    const zonderKeuze = klantId === null && klantInvoer.value.trim() !== "";
+  klantInvoer.addEventListener("blur", (gebeurtenis) => {
+    // Moving to "Nieuwe klant…" is the way to add the typed name, not a mistake.
+    const zonderKeuze =
+      klantId === null &&
+      klantInvoer.value.trim() !== "" &&
+      gebeurtenis.relatedTarget !== nieuweKlantKnop;
     klantMelding.textContent = zonderKeuze
-      ? "Kies een klant uit de lijst, of kies daar Nieuwe klant toevoegen."
+      ? "Kies een klant uit de lijst, of kies Nieuwe klant…"
       : "";
     klantMelding.hidden = !zonderKeuze;
   });
@@ -241,7 +273,7 @@ async function toonEditor(
         kies: () => {
           omschrijving.value = suggestie.omschrijving;
           stukprijs.value = suggestie.stukprijs;
-          gewijzigd = true;
+          bewaarStraks();
           herbereken();
         },
       })),
@@ -270,7 +302,7 @@ async function toonEditor(
       voegRegelToe(legeRegel());
     }
     hernummer();
-    gewijzigd = true;
+    bewaarStraks();
     herbereken();
     const volgende = regels.rows.item(index);
     (volgende?.querySelector("input") ?? toevoegen).focus();
@@ -315,7 +347,7 @@ async function toonEditor(
         "div",
         { class: "veld" },
         el("label", { for: klantInvoer.id }, "Klant"),
-        klantKeuze,
+        el("div", { class: "klantkeuze" }, klantKeuze, nieuweKlantKnop),
         klantMelding,
         adres,
       ),
@@ -342,39 +374,43 @@ async function toonEditor(
     el("div", { class: "onder" }, toevoegen, el("p", { class: "totaal" }, "Totaal ", totaal)),
   );
   formulier.addEventListener("input", (gebeurtenis) => {
-    gewijzigd = true;
     status.textContent = "";
+    bewaarStraks();
     if (regels.contains(gebeurtenis.target as Node)) {
       herbereken();
     }
   });
+  formulier.addEventListener("change", () => void bewaarNu());
 
-  /** Saves the concept; shows problems and returns false when that fails. */
-  const opslaan = async (): Promise<boolean> => {
-    wisVeldfouten(formulier);
+  /** Saves the current input once. Input that cannot be read is marked at its field. */
+  async function bewaarEenmaal(): Promise<void> {
     try {
+      const bewaard = await api.conceptBewaren(id, verzamel());
       if (id === null) {
-        id = await api.conceptMaken(verzamel());
+        id = bewaard.id;
         titel.textContent = "Factuur (concept)";
         verwijderen.hidden = false;
-      } else {
-        await api.conceptWijzigen(id, verzamel());
       }
-      gewijzigd = false;
-      return true;
+      markeerVeldfouten(formulier, bewaard.fouten);
+      mislukt = false;
     } catch (fout) {
-      if (!toonVeldfouten(formulier, fout)) {
-        await toonFout("Factuur niet opgeslagen", fout);
-      }
-      return false;
+      mislukt = true;
+      await toonFout("Factuur niet bewaard", fout);
     }
+  }
+
+  /** Saves pending input and returns the invoice id, creating the concept if needed. */
+  const bewaardId = async (): Promise<number | null> => {
+    gewijzigd ||= id === null;
+    await bewaarNu();
+    return mislukt ? null : id;
   };
 
   const maakDefinitief = async (): Promise<void> => {
-    if (!(await opslaan()) || id === null) {
+    const factuurId = await bewaardId();
+    if (factuurId === null) {
       return;
     }
-    const factuurId = id;
     // Missing details are reported before anything is asked.
     let meldingen: Melding[];
     try {
@@ -387,7 +423,7 @@ async function toonEditor(
       meldingen.length === 0 ? "Factuur definitief maken?" : "Let op",
       [
         ...meldingen.map((melding) => melding.tekst),
-        "De factuur krijgt een factuurnummer. Daarna kun je hem niet meer wijzigen of verwijderen.",
+        "De factuur krijgt een factuurnummer. Daarna kun je hem niet meer wijzigen.",
       ],
       meldingen.length === 0 ? "Definitief maken" : "Toch definitief maken",
     );
@@ -407,7 +443,8 @@ async function toonEditor(
   };
 
   const verwijderen = knop("Concept verwijderen", "gevaar apart", async () => {
-    if (id === null) {
+    const factuurId = await bewaardId();
+    if (factuurId === null) {
       return;
     }
     const zeker = await bevestig(
@@ -415,30 +452,35 @@ async function toonEditor(
       ["Dit concept wordt verwijderd. Dit kun je niet ongedaan maken."],
       "Verwijderen",
     );
-    if (zeker) {
-      await api.conceptVerwijderen(id);
-      gewijzigd = false;
+    if (!zeker) {
+      return;
+    }
+    try {
+      await api.factuurVerwijderen(factuurId);
       nav.facturen();
+    } catch (fout) {
+      await toonFout("Concept niet verwijderd", fout);
     }
   });
   verwijderen.hidden = id === null;
 
   inhoud.replaceChildren(
     terugKnop(nav),
-    el("header", { class: "kop" }, titel),
+    el(
+      "header",
+      { class: "kop" },
+      titel,
+      el("p", { class: "toelichting" }, "Wat je invult, wordt vanzelf bewaard."),
+    ),
     formulier,
     el(
       "div",
       { class: "knoppen acties" },
       verwijderen,
       knop("Pdf opslaan…", "", async () => {
-        if ((await opslaan()) && id !== null) {
-          await pdfOpslaan(id, status);
-        }
-      }),
-      knop("Concept opslaan", "", async () => {
-        if (await opslaan()) {
-          status.textContent = "Concept opgeslagen.";
+        const factuurId = await bewaardId();
+        if (factuurId !== null) {
+          await pdfOpslaan(factuurId, status);
         }
       }),
       knop("Definitief maken", "primair", maakDefinitief),
@@ -539,6 +581,30 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
     }),
     knop("Pdf opslaan…", "", () => pdfOpslaan(factuur.id, status)),
   );
+  // Only the last invoice of its year can go, so the numbering keeps no gaps.
+  if (factuur.verwijderbaar) {
+    acties.prepend(
+      knop("Verwijderen…", "gevaar apart", async () => {
+        const zeker = await bevestig(
+          `Factuur ${nummer} verwijderen?`,
+          [
+            "Al naar je klant gestuurd? Draai hem dan liever terug met een creditfactuur.",
+            `Je volgende factuur krijgt dan weer nummer ${nummer}.`,
+          ],
+          "Verwijderen",
+        );
+        if (!zeker) {
+          return;
+        }
+        try {
+          await api.factuurVerwijderen(factuur.id);
+          nav.facturen();
+        } catch (fout) {
+          await toonFout("Factuur niet verwijderd", fout);
+        }
+      }),
+    );
+  }
 
   inhoud.replaceChildren(
     terugKnop(nav),

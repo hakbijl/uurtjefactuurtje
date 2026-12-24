@@ -14,6 +14,7 @@ pub const APPLICATION_ID: i32 = 0x5546_4654;
 const MIGRATIES: &[&str] = &[
     include_str!("../migraties/001_init.sql"),
     include_str!("../migraties/002_kosten.sql"),
+    include_str!("../migraties/003_zelf_bewaren.sql"),
 ];
 
 /// Schema version written by this program.

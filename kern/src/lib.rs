@@ -11,7 +11,6 @@ pub mod klanten;
 pub mod kosten;
 pub mod omzet;
 pub mod pdf;
-pub mod validatie;
 pub mod weergave;
 
 pub use fout::Fout;

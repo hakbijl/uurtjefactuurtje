@@ -4,7 +4,8 @@ mod common;
 
 use common::*;
 use kern::facturen::{self, Waarschuwing};
-use kern::{Fout, datum, geld, instellingen, klanten, omzet, pdf, weergave};
+use kern::instellingen::{self, Veld};
+use kern::{Fout, datum, geld, klanten, omzet, pdf, weergave};
 
 #[test]
 fn t01_factuurtotaal() {
@@ -104,7 +105,7 @@ fn t05_nummering_zonder_gaten() {
     let (_, eerste) = definitief(&mut conn, klant_id, "05-01-2026", &regels);
     let verwijderd = concept(&mut conn, klant_id, "06-01-2026", &regels);
     let (_, tweede) = definitief(&mut conn, klant_id, "07-01-2026", &regels);
-    facturen::verwijder_concept(&conn, verwijderd).unwrap();
+    facturen::verwijder(&mut conn, verwijderd).unwrap();
     let (_, derde) = definitief(&mut conn, klant_id, "08-01-2026", &regels);
     let (_, nieuw_jaar) = definitief(&mut conn, klant_id, "04-01-2027", &regels);
     let (_, daarna) = definitief(&mut conn, klant_id, "05-01-2027", &regels);
@@ -119,15 +120,17 @@ fn t06_definitieve_factuur_onveranderlijk() {
     let mut conn = database();
     let klant_id = klant(&conn, "Koor De Lijster");
     let (id, nummer) = definitief(&mut conn, klant_id, "10-03-2026", &[("Les", "2", "40")]);
+    let (laatste, laatste_nummer) =
+        definitief(&mut conn, klant_id, "12-03-2026", &[("Les", "1", "40")]);
 
     let wijziging = concept_invoer(klant_id, "11-03-2026", &[("Les", "3", "40")]);
     assert!(matches!(
-        facturen::wijzig_concept(&mut conn, id, &wijziging),
+        facturen::bewaar_concept(&mut conn, Some(id), &wijziging, vandaag()),
         Err(Fout::Onveranderlijk)
     ));
     assert!(matches!(
-        facturen::verwijder_concept(&conn, id),
-        Err(Fout::Onveranderlijk)
+        facturen::verwijder(&mut conn, id),
+        Err(Fout::NietLaatsteFactuur)
     ));
 
     for sql in [
@@ -162,6 +165,21 @@ fn t06_definitieve_factuur_onveranderlijk() {
     )
     .unwrap();
     facturen::maak_betaling_ongedaan(&conn, id).unwrap();
+
+    // Only the last final invoice of the year can go; its number is used again.
+    assert!(facturen::is_verwijderbaar(&conn, laatste).unwrap());
+    assert!(!facturen::is_verwijderbaar(&conn, id).unwrap());
+    facturen::verwijder(&mut conn, laatste).unwrap();
+    let regels_over: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM factuurregels WHERE factuur_id = ?1",
+            [laatste],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(regels_over, 0);
+    let (_, opnieuw) = definitief(&mut conn, klant_id, "13-03-2026", &[("Les", "1", "40")]);
+    assert_eq!(opnieuw, laatste_nummer);
 }
 
 #[test]
@@ -177,8 +195,8 @@ fn t07_creditfactuur_heft_omzet_op() {
     let credit =
         facturen::crediteer(&mut conn, origineel, datum::parse("20-03-2026").unwrap()).unwrap();
     let regels = facturen::lees_regels(&conn, credit).unwrap();
-    assert_eq!(regels[0].aantal_duizendsten, -3000);
-    assert_eq!(regels[1].regeltotaal_centen, -2500);
+    assert_eq!(regels[0].aantal_duizendsten, Some(-3000));
+    assert_eq!(regels[1].regeltotaal_centen, Some(-2500));
 
     let creditnummer = facturen::maak_definitief(&mut conn, credit, &[]).unwrap();
     assert_eq!(
@@ -208,9 +226,7 @@ fn t08_momentopname() {
         &klant_invoer("Koor De Lijster", "Nieuwe Weg 8"),
     )
     .unwrap();
-    let mut eigen = instellingen::als_invoer(&instellingen::lees(&conn).unwrap());
-    eigen.adres = "Verhuisd 2".to_string();
-    instellingen::bewaar(&conn, &eigen).unwrap();
+    instellingen::bewaar_veld(&conn, Veld::Adres, "Verhuisd 2").unwrap();
 
     let (klant_adres, eigen_adres): (String, String) = conn
         .query_row(

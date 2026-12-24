@@ -67,12 +67,21 @@ pub struct ConceptInvoer {
     pub regels: Vec<RegelInvoer>,
 }
 
+/// A stored invoice line. On a concept, quantity, price and total may still be
+/// missing; on a final invoice they are always present.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Regel {
     pub omschrijving: String,
-    pub aantal_duizendsten: i64,
-    pub stukprijs_centen: i64,
-    pub regeltotaal_centen: i64,
+    pub aantal_duizendsten: Option<i64>,
+    pub stukprijs_centen: Option<i64>,
+    pub regeltotaal_centen: Option<i64>,
+}
+
+/// Outcome of saving a concept: its id, and the fields whose input was not stored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Bewaard {
+    pub id: i64,
+    pub fouten: Vec<Veldfout>,
 }
 
 /// Live calculation of the lines being typed, one outcome per input line.
@@ -97,15 +106,6 @@ pub struct Suggestie {
     pub stukprijs: String,
     /// For display, e.g. "€ 85,00".
     pub stukprijs_tekst: String,
-}
-
-/// A concept that passed validation.
-struct Concept {
-    klant_id: Option<i64>,
-    factuurdatum: NaiveDate,
-    leverdatum: NaiveDate,
-    regels: Vec<Regel>,
-    totaal_centen: i64,
 }
 
 /// Calculates line totals and the invoice total while typing. Blank lines are skipped;
@@ -146,58 +146,133 @@ pub fn bereken(regels: &[RegelInvoer]) -> Result<Berekening, Fout> {
     })
 }
 
-/// Stores a new concept invoice and returns its id.
-pub fn maak_concept(conn: &mut Connection, invoer: &ConceptInvoer) -> Result<i64, Fout> {
-    let concept = controleer_concept(invoer)?;
-    let tx = conn.transaction()?;
-    if let Some(klant_id) = concept.klant_id {
-        klanten::haal(&tx, klant_id)?;
-    }
-    tx.execute(
-        "INSERT INTO facturen (factuurdatum, leverdatum, klant_id, totaal_centen)
-         VALUES (?1, ?2, ?3, ?4)",
-        params![
-            datum::naar_db(concept.factuurdatum),
-            datum::naar_db(concept.leverdatum),
-            concept.klant_id,
-            concept.totaal_centen
-        ],
-    )?;
-    let id = tx.last_insert_rowid();
-    schrijf_regels(&tx, id, &concept.regels)?;
-    tx.commit()?;
-    Ok(id)
-}
+/// Saves a concept as typed, and creates it when `id` is None. What can be read is
+/// stored; what cannot is reported in `fouten` and left out: an unreadable date keeps
+/// the stored date (`vandaag` for a new concept), and an unreadable quantity or price
+/// stays empty. Blank lines are skipped.
+pub fn bewaar_concept(
+    conn: &mut Connection,
+    id: Option<i64>,
+    invoer: &ConceptInvoer,
+    vandaag: NaiveDate,
+) -> Result<Bewaard, Fout> {
+    let mut fouten = Vec::new();
+    let mut lees_datum = |veld: &str, tekst: &str| {
+        datum::parse(tekst)
+            .map_err(|melding| fouten.push(Veldfout::nieuw(veld, melding)))
+            .ok()
+    };
+    let factuurdatum = lees_datum("factuurdatum", &invoer.factuurdatum);
+    let leverdatum = lees_datum("leverdatum", &invoer.leverdatum);
+    let regels = lees_regelinvoer(&invoer.regels, &mut fouten);
+    let totaal = geld::som(regels.iter().filter_map(|r| r.regeltotaal_centen))?;
 
-/// Replaces the details and lines of a concept invoice.
-pub fn wijzig_concept(conn: &mut Connection, id: i64, invoer: &ConceptInvoer) -> Result<(), Fout> {
-    let concept = controleer_concept(invoer)?;
     let tx = conn.transaction()?;
-    vereis_concept(&tx, id)?;
-    if let Some(klant_id) = concept.klant_id {
+    if let Some(klant_id) = invoer.klant_id {
         klanten::haal(&tx, klant_id)?;
     }
-    tx.execute(
-        "UPDATE facturen SET factuurdatum = ?1, leverdatum = ?2, klant_id = ?3, totaal_centen = ?4
-         WHERE id = ?5",
-        params![
-            datum::naar_db(concept.factuurdatum),
-            datum::naar_db(concept.leverdatum),
-            concept.klant_id,
-            concept.totaal_centen,
+    let id = match id {
+        Some(id) => {
+            vereis_concept(&tx, id)?;
+            tx.execute(
+                "UPDATE facturen SET factuurdatum = coalesce(?1, factuurdatum),
+                     leverdatum = coalesce(?2, leverdatum), klant_id = ?3, totaal_centen = ?4
+                 WHERE id = ?5",
+                params![
+                    factuurdatum.map(datum::naar_db),
+                    leverdatum.map(datum::naar_db),
+                    invoer.klant_id,
+                    totaal,
+                    id
+                ],
+            )?;
             id
-        ],
-    )?;
-    schrijf_regels(&tx, id, &concept.regels)?;
+        }
+        None => {
+            tx.execute(
+                "INSERT INTO facturen (factuurdatum, leverdatum, klant_id, totaal_centen)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    datum::naar_db(factuurdatum.unwrap_or(vandaag)),
+                    datum::naar_db(leverdatum.unwrap_or(vandaag)),
+                    invoer.klant_id,
+                    totaal
+                ],
+            )?;
+            tx.last_insert_rowid()
+        }
+    };
+    schrijf_regels(&tx, id, &regels)?;
+    tx.commit()?;
+    Ok(Bewaard { id, fouten })
+}
+
+/// Deletes an invoice. A concept can always be deleted. A final invoice only when it
+/// has the highest number of its year: that number goes to the next invoice of the
+/// year again, so the numbering keeps no gaps. An invoice that a credit invoice refers
+/// to can only be deleted after that credit invoice.
+pub fn verwijder(conn: &mut Connection, id: i64) -> Result<(), Fout> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if let Some(blokkade) = verwijderblokkade(&tx, id)? {
+        return Err(blokkade);
+    }
+    if let Some(nummer) = nummer(&tx, id)? {
+        let (jaar, volgnummer) = ontleed_nummer(&nummer)?;
+        tx.execute(
+            "UPDATE nummerreeks SET volgende = ?1 WHERE jaar = ?2",
+            params![volgnummer, jaar],
+        )?;
+    }
+    tx.execute("DELETE FROM facturen WHERE id = ?1", [id])?;
     tx.commit()?;
     Ok(())
 }
 
-/// Deletes a concept invoice. Concepts have no number, so this leaves no gap.
-pub fn verwijder_concept(conn: &Connection, id: i64) -> Result<(), Fout> {
-    vereis_concept(conn, id)?;
-    conn.execute("DELETE FROM facturen WHERE id = ?1", [id])?;
-    Ok(())
+/// Whether [`verwijder`] would delete this invoice.
+pub fn is_verwijderbaar(conn: &Connection, id: i64) -> Result<bool, Fout> {
+    Ok(verwijderblokkade(conn, id)?.is_none())
+}
+
+/// Why an invoice cannot be deleted, or None when it can.
+fn verwijderblokkade(conn: &Connection, id: i64) -> Result<Option<Fout>, Fout> {
+    let heeft_credit: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM facturen WHERE credit_van_id = ?1)",
+        [id],
+        |r| r.get(0),
+    )?;
+    if heeft_credit {
+        return Ok(Some(Fout::HeeftCreditfactuur));
+    }
+    let Some(nummer) = nummer(conn, id)? else {
+        return Ok(None);
+    };
+    let (jaar, volgnummer) = ontleed_nummer(&nummer)?;
+    let hoogste: i64 = conn.query_row(
+        "SELECT max(CAST(substr(nummer, 6) AS INTEGER)) FROM facturen
+         WHERE status = 'definitief' AND substr(nummer, 1, 4) = ?1",
+        [format!("{jaar:04}")],
+        |r| r.get(0),
+    )?;
+    Ok((volgnummer != hoogste).then_some(Fout::NietLaatsteFactuur))
+}
+
+/// Number of an invoice; None for a concept.
+fn nummer(conn: &Connection, id: i64) -> Result<Option<String>, Fout> {
+    conn.query_row("SELECT nummer FROM facturen WHERE id = ?1", [id], |r| {
+        r.get(0)
+    })
+    .optional()?
+    .ok_or(Fout::NietGevonden { wat: "Factuur", id })
+}
+
+/// Year and sequence number of an invoice number "JJJJ-NNN".
+fn ontleed_nummer(nummer: &str) -> Result<(i32, i64), Fout> {
+    let ongeldig = || Fout::OngeldigeOpslag(format!("factuurnummer {nummer:?}"));
+    let (jaar, volgnummer) = nummer.split_once('-').ok_or_else(ongeldig)?;
+    Ok((
+        jaar.parse().map_err(|_| ongeldig())?,
+        volgnummer.parse().map_err(|_| ongeldig())?,
+    ))
 }
 
 /// A concept that has all required details, with what finalising it needs.
@@ -230,11 +305,29 @@ fn bereid_definitief_voor(conn: &Connection, id: i64) -> Result<Voorbereiding, F
     if regels.is_empty() {
         ontbrekend.push("minstens één factuurregel".to_string());
     }
+    for (index, regel) in regels.iter().enumerate() {
+        let mut delen = Vec::new();
+        if regel.omschrijving.trim().is_empty() {
+            delen.push("de omschrijving");
+        }
+        if regel.aantal_duizendsten.is_none() {
+            delen.push("het aantal");
+        }
+        if regel.stukprijs_centen.is_none() {
+            delen.push("de stukprijs");
+        }
+        if delen.is_empty() && regel.regeltotaal_centen.is_none() {
+            delen.push("een kleiner regeltotaal");
+        }
+        if !delen.is_empty() {
+            ontbrekend.push(format!("{} op regel {}", delen.join(" en "), index + 1));
+        }
+    }
     if !ontbrekend.is_empty() {
         return Err(Fout::OntbrekendeGegevens(ontbrekend));
     }
 
-    let totaal = geld::som(regels.iter().map(|r| r.regeltotaal_centen))?;
+    let totaal = geld::som(regels.iter().filter_map(|r| r.regeltotaal_centen))?;
     Ok(Voorbereiding {
         factuurdatum,
         vervaldatum: datum::plus_dagen(factuurdatum, instellingen.betaaltermijn_dagen)?,
@@ -288,7 +381,7 @@ pub fn maak_definitief(
              klant_postcode = k.postcode, klant_plaats = k.plaats,
              eigen_bedrijfsnaam = i.bedrijfsnaam, eigen_adres = i.adres,
              eigen_postcode = i.postcode, eigen_plaats = i.plaats, eigen_kvk = i.kvk,
-             eigen_btw_id = i.btw_id, eigen_iban = i.iban,
+             eigen_btw_id = '', eigen_iban = i.iban,
              eigen_tenaamstelling = i.tenaamstelling, eigen_email = i.email,
              eigen_telefoon = i.telefoon,
              vrijstellingstekst = i.vrijstellingstekst, voettekst = i.voettekst
@@ -318,18 +411,21 @@ pub fn crediteer(conn: &mut Connection, id: i64, factuurdatum: NaiveDate) -> Res
     let regels = lees_regels(&tx, id)?
         .into_iter()
         .map(|regel| {
+            let onvolledig = || Fout::OngeldigeOpslag(format!("onvolledige regel op factuur {id}"));
             let aantal = regel
                 .aantal_duizendsten
+                .ok_or_else(onvolledig)?
                 .checked_neg()
                 .ok_or(Fout::TeGroot)?;
+            let stukprijs = regel.stukprijs_centen.ok_or_else(onvolledig)?;
             Ok(Regel {
-                aantal_duizendsten: aantal,
-                regeltotaal_centen: geld::regeltotaal(aantal, regel.stukprijs_centen)?,
+                aantal_duizendsten: Some(aantal),
+                regeltotaal_centen: Some(geld::regeltotaal(aantal, stukprijs)?),
                 ..regel
             })
         })
         .collect::<Result<Vec<_>, Fout>>()?;
-    let totaal = geld::som(regels.iter().map(|r| r.regeltotaal_centen))?;
+    let totaal = geld::som(regels.iter().filter_map(|r| r.regeltotaal_centen))?;
     tx.execute(
         "INSERT INTO facturen (factuurdatum, leverdatum, klant_id, credit_van_id, totaal_centen)
          VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -372,6 +468,7 @@ pub fn regel_suggesties(conn: &Connection, tekst: &str) -> Result<Vec<Suggestie>
     let mut stmt = conn.prepare(
         "SELECT r.omschrijving, r.stukprijs_centen
          FROM factuurregels AS r JOIN facturen AS f ON f.id = r.factuur_id
+         WHERE r.stukprijs_centen IS NOT NULL
          ORDER BY f.factuurdatum DESC, f.id DESC, r.volgorde DESC",
     )?;
     let rijen = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
@@ -481,64 +578,38 @@ fn waarschuwingen(
     Ok(meldingen)
 }
 
-fn controleer_concept(invoer: &ConceptInvoer) -> Result<Concept, Fout> {
-    let mut fouten = Vec::new();
-    let mut lees_datum = |veld: &str, tekst: &str| {
-        datum::parse(tekst)
-            .map_err(|melding| fouten.push(Veldfout::nieuw(veld, melding)))
-            .ok()
-    };
-    let factuurdatum = lees_datum("factuurdatum", &invoer.factuurdatum);
-    let leverdatum = lees_datum("leverdatum", &invoer.leverdatum);
-    let regels = controleer_regels(&invoer.regels, &mut fouten);
-    let (Some(factuurdatum), Some(leverdatum), true) =
-        (factuurdatum, leverdatum, fouten.is_empty())
-    else {
-        return Err(Fout::Validatie(fouten));
-    };
-    let totaal_centen = geld::som(regels.iter().map(|r| r.regeltotaal_centen))?;
-    Ok(Concept {
-        klant_id: invoer.klant_id,
-        factuurdatum,
-        leverdatum,
-        regels,
-        totaal_centen,
-    })
-}
-
-/// Parses the non-blank input lines; problems are added to `fouten` with field names
-/// such as "regels.2.aantal" (index of the input line).
-fn controleer_regels(invoer: &[RegelInvoer], fouten: &mut Vec<Veldfout>) -> Vec<Regel> {
+/// Reads the non-blank input lines. A quantity or price that cannot be read is left
+/// empty and reported in `fouten` under a field name such as "regels.2.aantal" (index
+/// of the input line).
+fn lees_regelinvoer(invoer: &[RegelInvoer], fouten: &mut Vec<Veldfout>) -> Vec<Regel> {
     let mut regels = Vec::new();
     for (index, regel) in invoer.iter().enumerate() {
         if is_leeg(regel) {
             continue;
         }
         let veld = |naam: &str| format!("regels.{index}.{naam}");
-        let omschrijving = regel.omschrijving.trim();
-        if omschrijving.is_empty() {
-            fouten.push(Veldfout::nieuw(
-                veld("omschrijving"),
-                "Vul een omschrijving in.",
-            ));
-        }
-        let aantal = geld::parse_aantal(&regel.aantal)
-            .map_err(|melding| fouten.push(Veldfout::nieuw(veld("aantal"), melding)))
-            .ok();
-        let stukprijs = geld::parse_bedrag(&regel.stukprijs)
-            .map_err(|melding| fouten.push(Veldfout::nieuw(veld("stukprijs"), melding)))
-            .ok();
-        if let (Some(aantal), Some(stukprijs)) = (aantal, stukprijs) {
-            match geld::regeltotaal(aantal, stukprijs) {
-                Ok(regeltotaal) => regels.push(Regel {
-                    omschrijving: omschrijving.to_string(),
-                    aantal_duizendsten: aantal,
-                    stukprijs_centen: stukprijs,
-                    regeltotaal_centen: regeltotaal,
-                }),
-                Err(fout) => fouten.push(Veldfout::nieuw(veld("stukprijs"), fout.to_string())),
+        let mut lees = |naam: &str, tekst: &str, parse: fn(&str) -> Result<i64, String>| {
+            if tekst.trim().is_empty() {
+                return None;
             }
-        }
+            parse(tekst)
+                .map_err(|melding| fouten.push(Veldfout::nieuw(veld(naam), melding)))
+                .ok()
+        };
+        let aantal = lees("aantal", &regel.aantal, geld::parse_aantal);
+        let stukprijs = lees("stukprijs", &regel.stukprijs, geld::parse_bedrag);
+        let regeltotaal = match (aantal, stukprijs) {
+            (Some(aantal), Some(stukprijs)) => geld::regeltotaal(aantal, stukprijs)
+                .map_err(|fout| fouten.push(Veldfout::nieuw(veld("stukprijs"), fout.to_string())))
+                .ok(),
+            _ => None,
+        };
+        regels.push(Regel {
+            omschrijving: regel.omschrijving.trim().to_string(),
+            aantal_duizendsten: aantal,
+            stukprijs_centen: stukprijs,
+            regeltotaal_centen: regeltotaal,
+        });
     }
     regels
 }

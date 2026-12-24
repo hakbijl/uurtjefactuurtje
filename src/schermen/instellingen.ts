@@ -1,38 +1,28 @@
-// Instellingen: own details, invoice settings, data file.
+// Instellingen: own details, invoice settings, data file. Each field saves itself
+// when it changes.
 
-import type { InstellingenInvoer } from "../api";
-import { api } from "../api";
-import { bevestig, toonFout } from "../dialoog";
+import type { InstellingenInvoer, InstellingVeld } from "../api";
+import { api, isFoutData } from "../api";
+import { toonFout } from "../dialoog";
 import { el } from "../dom";
-import { tekstvak, toonVeldfouten, veld, waarde } from "../formulier";
+import { tekstvak, veld, zetVeldfout } from "../formulier";
 import type { Navigatie } from "../navigatie";
 
-/** Shows the settings; `melding` is a status line under the save button, e.g. "Opgeslagen." */
-export async function toonInstellingen(
-  inhoud: HTMLElement,
-  nav: Navigatie,
-  melding: string,
-): Promise<void> {
+export async function toonInstellingen(inhoud: HTMLElement, nav: Navigatie): Promise<void> {
   const [invoer, pad] = await Promise.all([api.instellingenLezen(), api.databasePad()]);
-  let gewijzigd = false;
-  nav.bewaakVerlaten(
-    async () =>
-      !gewijzigd ||
-      bevestig(
-        "Wijzigingen niet opgeslagen",
-        ["Je wijzigingen in de instellingen zijn nog niet opgeslagen. Wil je verder zonder op te slaan?"],
-        "Verder zonder opslaan",
-      ),
-  );
-  const gegevens = gegevensFormulier(invoer, melding, () =>
-    toonInstellingen(inhoud, nav, "Opgeslagen."),
-  );
-  gegevens.addEventListener("input", () => {
-    gewijzigd = true;
+  const { formulier, bewaren } = gegevensFormulier(invoer);
+  nav.bewaakVerlaten(async () => {
+    await bewaren();
+    return true;
   });
   inhoud.replaceChildren(
-    el("header", { class: "kop" }, el("h1", {}, "Instellingen")),
-    gegevens,
+    el(
+      "header",
+      { class: "kop" },
+      el("h1", {}, "Instellingen"),
+      el("p", { class: "toelichting" }, "Wijzigingen worden vanzelf bewaard."),
+    ),
+    formulier,
     el(
       "section",
       { class: "blok" },
@@ -43,12 +33,11 @@ export async function toonInstellingen(
   );
 }
 
-function gegevensFormulier(
-  invoer: InstellingenInvoer,
-  melding: string,
-  opgeslagen: () => Promise<void>,
-): HTMLFormElement {
-  const status = el("p", { class: "status", role: "status" }, melding);
+/** The settings form; `bewaren` resolves once every change so far is saved. */
+function gegevensFormulier(invoer: InstellingenInvoer): {
+  formulier: HTMLFormElement;
+  bewaren: () => Promise<void>;
+} {
   const formulier = el(
     "form",
     { class: "blok" },
@@ -64,12 +53,7 @@ function gegevensFormulier(
         veld("postcode", "Postcode", invoer.postcode),
         veld("plaats", "Plaats", invoer.plaats),
       ),
-      el(
-        "div",
-        { class: "naast" },
-        veld("kvk", "KVK-nummer", invoer.kvk),
-        veld("btw_id", "Btw-id (optioneel)", invoer.btw_id),
-      ),
+      veld("kvk", "KVK-nummer", invoer.kvk),
       el(
         "div",
         { class: "naast" },
@@ -96,41 +80,41 @@ function gegevensFormulier(
       tekstvak("vrijstellingstekst", "Vrijstellingstekst", invoer.vrijstellingstekst),
       tekstvak("voettekst", "Voettekst", invoer.voettekst),
     ),
-    el("div", { class: "knoppen" }, el("button", { type: "submit", class: "primair" }, "Opslaan"), status),
   );
-  formulier.addEventListener("submit", (gebeurtenis) => {
-    gebeurtenis.preventDefault();
-    status.textContent = "";
-    const lees = (naam: keyof InstellingenInvoer): string => waarde(formulier, naam);
-    const nieuw: InstellingenInvoer = {
-      bedrijfsnaam: lees("bedrijfsnaam"),
-      adres: lees("adres"),
-      postcode: lees("postcode"),
-      plaats: lees("plaats"),
-      kvk: lees("kvk"),
-      btw_id: lees("btw_id"),
-      iban: lees("iban"),
-      tenaamstelling: lees("tenaamstelling"),
-      email: lees("email"),
-      telefoon: lees("telefoon"),
-      betaaltermijn_dagen: lees("betaaltermijn_dagen"),
-      vrijstellingstekst: lees("vrijstellingstekst"),
-      voettekst: lees("voettekst"),
-      kor_grens: lees("kor_grens"),
-    };
-    void api
-      .instellingenBewaren(nieuw)
-      // Reload to show normalised values, such as the IBAN in groups of four.
-      .then(opgeslagen)
-      .catch((fout: unknown) => {
-        if (!toonVeldfouten(formulier, fout)) {
-          return toonFout("Instellingen niet opgeslagen", fout);
+  formulier.addEventListener("submit", (gebeurtenis) => gebeurtenis.preventDefault());
+
+  // Saves run one after the other, in the order the fields changed.
+  let rij: Promise<void> = Promise.resolve();
+  formulier.addEventListener("change", (gebeurtenis) => {
+    const invoerveld = gebeurtenis.target;
+    if (!(invoerveld instanceof HTMLInputElement || invoerveld instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    const naam = invoerveld.name as InstellingVeld;
+    const tekst = invoerveld.value;
+    rij = rij.then(async () => {
+      try {
+        const bewaard = await api.instellingBewaren(naam, tekst);
+        // Show the stored form, unless the field was edited again meanwhile.
+        if (invoerveld.value === tekst) {
+          invoerveld.value = bewaard;
         }
-        return undefined;
-      });
+        zetVeldfout(invoerveld, null);
+      } catch (fout) {
+        if (isFoutData(fout) && fout.soort === "validatie") {
+          zetVeldfout(invoerveld, fout.velden[0]?.melding ?? fout.melding);
+        } else {
+          await toonFout("Instelling niet bewaard", fout);
+        }
+      }
+    });
   });
-  formulier.addEventListener("input", () => {
-    status.textContent = "";
-  });
-  return formulier;
+  const bewaren = (): Promise<void> => {
+    // A field that still has focus has not sent its change event yet.
+    if (document.activeElement instanceof HTMLElement && formulier.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    return rij;
+  };
+  return { formulier, bewaren };
 }

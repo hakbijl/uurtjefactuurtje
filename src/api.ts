@@ -44,7 +44,6 @@ export interface InstellingenInvoer {
   postcode: string;
   plaats: string;
   kvk: string;
-  btw_id: string;
   iban: string;
   tenaamstelling: string;
   email: string;
@@ -54,6 +53,8 @@ export interface InstellingenInvoer {
   vrijstellingstekst: string;
   kor_grens: string;
 }
+
+export type InstellingVeld = keyof InstellingenInvoer;
 
 export interface KlantInvoer {
   naam: string;
@@ -111,6 +112,7 @@ export interface FactuurWeergave {
   leverdatum: string;
   vervaldatum: string;
   betaald_op: string | null;
+  verwijderbaar: boolean;
   regels: RegelWeergave[];
   totaal: string;
 }
@@ -126,6 +128,12 @@ export interface ConceptInvoer {
   factuurdatum: string;
   leverdatum: string;
   regels: RegelInvoer[];
+}
+
+/** Result of saving a concept: its id and the input that could not be stored. */
+export interface Bewaard {
+  id: number;
+  fouten: Veldfout[];
 }
 
 export interface Berekening {
@@ -174,8 +182,9 @@ export const api = {
   ditJaar: () => invoke<number>("dit_jaar"),
 
   instellingenLezen: () => invoke<InstellingenInvoer>("instellingen_lezen"),
-  instellingenBewaren: (invoer: InstellingenInvoer) =>
-    invoke<void>("instellingen_bewaren", { invoer }),
+  /** Stores one setting; returns it as the form should show it. */
+  instellingBewaren: (veld: InstellingVeld, waarde: string) =>
+    invoke<string>("instelling_bewaren", { veld, waarde }),
 
   klantenLijst: () => invoke<Klant[]>("klanten_lijst"),
   klantenZoeken: (tekst: string) => invoke<Klant[]>("klanten_zoeken", { tekst }),
@@ -191,10 +200,9 @@ export const api = {
   jaren: () => invoke<number[]>("jaren"),
   factuurHaal: (id: number) => invoke<FactuurWeergave>("factuur_haal", { id }),
   bereken: (regels: RegelInvoer[]) => invoke<Berekening>("bereken", { regels }),
-  conceptMaken: (invoer: ConceptInvoer) => invoke<number>("concept_maken", { invoer }),
-  conceptWijzigen: (id: number, invoer: ConceptInvoer) =>
-    invoke<void>("concept_wijzigen", { id, invoer }),
-  conceptVerwijderen: (id: number) => invoke<void>("concept_verwijderen", { id }),
+  conceptBewaren: (id: number | null, invoer: ConceptInvoer) =>
+    invoke<Bewaard>("concept_bewaren", { id, invoer }),
+  factuurVerwijderen: (id: number) => invoke<void>("factuur_verwijderen", { id }),
   definitiefControleren: (id: number) => invoke<Melding[]>("definitief_controleren", { id }),
   definitiefMaken: (id: number, bevestigd: Waarschuwing[]) =>
     invoke<string>("definitief_maken", { id, bevestigd }),

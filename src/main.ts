@@ -69,7 +69,7 @@ menu.addEventListener("click", (gebeurtenis) => {
       void ga("kosten", () => toonKosten(inhoud));
       break;
     case "instellingen":
-      void ga("instellingen", () => toonInstellingen(inhoud, nav, ""));
+      void ga("instellingen", () => toonInstellingen(inhoud, nav));
       break;
   }
 });

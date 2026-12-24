@@ -4,9 +4,9 @@
 use std::sync::MutexGuard;
 
 use kern::facturen::{
-    self, Berekening, ConceptInvoer, Melding, RegelInvoer, Suggestie, Waarschuwing,
+    self, Berekening, Bewaard, ConceptInvoer, Melding, RegelInvoer, Suggestie, Waarschuwing,
 };
-use kern::instellingen::{self, InstellingenInvoer};
+use kern::instellingen::{self, InstellingenInvoer, Veld};
 use kern::klanten::{self, Klant, KlantInvoer};
 use kern::kosten::{self, BonType, KostInvoer, KostenOverzicht};
 use kern::omzet::{self, KorOverzicht};
@@ -42,12 +42,14 @@ pub fn instellingen_lezen(staat: State<'_, Staat>) -> Result<InstellingenInvoer,
     instellingen::formulier(&*db(&staat)?)
 }
 
+/// Stores one setting; returns it as the form should show it.
 #[tauri::command]
-pub fn instellingen_bewaren(
+pub fn instelling_bewaren(
     staat: State<'_, Staat>,
-    invoer: InstellingenInvoer,
-) -> Result<(), Fout> {
-    instellingen::bewaar(&*db(&staat)?, &invoer)
+    veld: Veld,
+    waarde: String,
+) -> Result<String, Fout> {
+    instellingen::bewaar_veld(&*db(&staat)?, veld, &waarde)
 }
 
 #[tauri::command]
@@ -123,23 +125,19 @@ pub fn bereken(regels: Vec<RegelInvoer>) -> Result<Berekening, Fout> {
     facturen::bereken(&regels)
 }
 
+/// Saves a concept as typed; creates it when `id` is null.
 #[tauri::command]
-pub fn concept_maken(staat: State<'_, Staat>, invoer: ConceptInvoer) -> Result<i64, Fout> {
-    facturen::maak_concept(&mut *db(&staat)?, &invoer)
-}
-
-#[tauri::command]
-pub fn concept_wijzigen(
+pub fn concept_bewaren(
     staat: State<'_, Staat>,
-    id: i64,
+    id: Option<i64>,
     invoer: ConceptInvoer,
-) -> Result<(), Fout> {
-    facturen::wijzig_concept(&mut *db(&staat)?, id, &invoer)
+) -> Result<Bewaard, Fout> {
+    facturen::bewaar_concept(&mut *db(&staat)?, id, &invoer, datum::vandaag())
 }
 
 #[tauri::command]
-pub fn concept_verwijderen(staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
-    facturen::verwijder_concept(&*db(&staat)?, id)
+pub fn factuur_verwijderen(staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
+    facturen::verwijder(&mut *db(&staat)?, id)
 }
 
 /// Makes a concept final; returns its number. Fails with `bevestiging_nodig` for
