@@ -136,6 +136,10 @@ code {
   margin-bottom: 1.25rem;
 }
 
+.credit-regel {
+  margin: -0.75rem 0 1.25rem;
+}
+
 .toelichting,
 .status {
   color: var(--zacht);
@@ -286,6 +290,10 @@ button.verwijder:hover {
 .veld label {
   font-size: 0.9rem;
   font-weight: 600;
+}
+
+.veld .toelichting {
+  margin: 0;
 }
 
 input[type="text"],
@@ -533,8 +541,18 @@ table.regels td.getal input {
 .onder {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 1rem;
   margin-top: 0.6rem;
+}
+
+.totaalblok {
+  text-align: right;
+}
+
+.totaalblok .toelichting {
+  margin: 0.2rem 0 0;
+  max-width: 24rem;
 }
 
 .totaal {
@@ -673,4 +691,9 @@ dialog .knoppen {
   .datums {
     max-width: none;
   }
+}
+
+.over p {
+  color: var(--zacht);
+  margin: 0.3rem 0;
 }

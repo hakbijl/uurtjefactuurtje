@@ -8,7 +8,7 @@ import type { Navigatie } from "../navigatie";
 const FILTERS: { filter: Filter; tekst: string }[] = [
   { filter: "alle", tekst: "Alle" },
   { filter: "concept", tekst: "Concept" },
-  { filter: "openstaand", tekst: "Openstaand" },
+  { filter: "openstaand", tekst: "Niet betaald" },
   { filter: "betaald", tekst: "Betaald" },
 ];
 
@@ -69,18 +69,27 @@ async function omzetBlok(
     el("label", { for: keuze.id }, "Omzet in "),
     keuze,
     el("p", { class: "omzetbedrag" }, overzicht.tekst),
+    el(
+      "p",
+      { class: "toelichting" },
+      "De grens is die van de kleineondernemersregeling (KOR). Blijf je eronder, dan reken je geen btw.",
+    ),
   );
   if (overzicht.waarschuwing) {
     blok.append(
       el(
         "p",
         { class: "waarschuwing", role: "status" },
-        "Let op: je omzet is 80% of meer van de KOR-grens.",
+        "Let op: je zit op 80% of meer van de grens. Kom je erboven, dan moet je je afmelden voor de KOR en btw rekenen. Dat kan dit programma niet.",
       ),
     );
   }
   blok.append(
-    el("p", { class: "toelichting" }, "Ontvangen voorschotten zonder factuur tellen hier niet mee."),
+    el(
+      "p",
+      { class: "toelichting" },
+      "Kreeg je geld zonder factuur, zoals een aanbetaling? Dat staat hier niet bij; tel het zelf mee.",
+    ),
   );
   return blok;
 }

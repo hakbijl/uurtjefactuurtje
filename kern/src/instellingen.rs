@@ -162,7 +162,7 @@ pub fn bewaar_veld(conn: &Connection, veld: Veld, waarde: &str) -> Result<String
         Veld::KorGrens => {
             let centen = geld::parse_bedrag(waarde).map_err(|melding| fout(&melding))?;
             if centen <= 0 {
-                return Err(fout("De KOR-grens moet positief zijn."));
+                return Err(fout("De omzetgrens moet hoger zijn dan 0."));
             }
             conn.execute(&sql, params![centen])?;
             Ok(geld::bedrag_als_invoer(centen))

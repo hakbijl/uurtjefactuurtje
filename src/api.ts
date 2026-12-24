@@ -179,6 +179,8 @@ export interface KostenOverzicht {
 export const api = {
   databasePad: () => invoke<string>("database_pad"),
   vandaag: () => invoke<string>("vandaag"),
+  appVersie: () => invoke<string>("app_versie"),
+  openBroncode: () => invoke<void>("open_broncode"),
   ditJaar: () => invoke<number>("dit_jaar"),
 
   instellingenLezen: () => invoke<InstellingenInvoer>("instellingen_lezen"),

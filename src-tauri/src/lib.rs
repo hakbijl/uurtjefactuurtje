@@ -63,6 +63,8 @@ pub fn run() {
             commands::bon_kiezen,
             commands::bon_bekijken,
             commands::bon_verwijderen,
+            commands::app_versie,
+            commands::open_broncode,
         ])
         .run(tauri::generate_context!())
         .expect("Uurtje Factuurtje kon niet starten");

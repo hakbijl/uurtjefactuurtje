@@ -38,7 +38,7 @@ async function ga(onderdeel: Onderdeel, toon: () => Promise<void>): Promise<void
 
 const nav: Navigatie = {
   facturen: () => void ga("facturen", () => toonFacturen(inhoud, nav)),
-  factuur: (id) => void ga("facturen", () => toonFactuur(inhoud, nav, id)),
+  factuur: (id, melding) => void ga("facturen", () => toonFactuur(inhoud, nav, id, melding ?? "")),
   bewaakVerlaten: (controle) => {
     magVerlaten = controle;
   },

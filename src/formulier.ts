@@ -31,6 +31,22 @@ function veldMet(label: string, invoer: Invoerveld): HTMLDivElement {
   );
 }
 
+/**
+ * Adds a short explanation under the input of `veldDiv` (made with `veld` or
+ * `tekstvak`), read out with the field. Returns `veldDiv`.
+ */
+export function metToelichting(veldDiv: HTMLDivElement, tekst: string): HTMLDivElement {
+  const invoer = veldDiv.querySelector("input, textarea");
+  if (invoer === null) {
+    throw new Error("Veld zonder invoer");
+  }
+  const toelichting = el("p", { class: "toelichting", id: `${invoer.id}-uitleg` }, tekst);
+  invoer.after(toelichting);
+  const eerder = invoer.getAttribute("aria-describedby") ?? "";
+  invoer.setAttribute("aria-describedby", `${toelichting.id} ${eerder}`.trim());
+  return veldDiv;
+}
+
 /** Hidden paragraph that shows the error message of `invoer`. */
 export function foutRuimte(invoer: Invoerveld): HTMLParagraphElement {
   if (!invoer.id) {

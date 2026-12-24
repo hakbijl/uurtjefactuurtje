@@ -31,6 +31,23 @@ pub fn database_pad(staat: State<'_, Staat>) -> String {
     staat.db_pad.display().to_string()
 }
 
+/// Version of the installed app, shown under Over Uurtje Factuurtje.
+#[tauri::command]
+pub fn app_versie(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+/// Opens the source code page in the default browser. The address is fixed here, so
+/// the interface needs no permission to open links.
+#[tauri::command]
+pub fn open_broncode(app: tauri::AppHandle) -> Result<(), Fout> {
+    app.opener()
+        .open_url(BRONCODE, None::<&str>)
+        .map_err(|fout| Fout::Intern(format!("de broncode kon niet worden geopend: {fout}")))
+}
+
+const BRONCODE: &str = "https://github.com/thendrich/uurtjefactuurtje";
+
 /// Today as dd-mm-jjjj.
 #[tauri::command]
 pub fn vandaag() -> String {

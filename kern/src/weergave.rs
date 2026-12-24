@@ -27,7 +27,7 @@ pub struct FactuurSamenvatting {
     pub klant: String,
     pub totaal: String,
     pub status: Status,
-    /// "Concept", "Openstaand" or "Betaald op dd-mm-jjjj".
+    /// "Concept", "Niet betaald" or "Betaald op dd-mm-jjjj".
     pub status_tekst: String,
     pub credit: bool,
 }
@@ -128,7 +128,7 @@ pub fn lijst(conn: &Connection, filter: Filter) -> Result<Vec<FactuurSamenvattin
                 let status = Status::van_tekst(&status)?;
                 let status_tekst = match (status, betaald_op) {
                     (Status::Concept, _) => "Concept".to_string(),
-                    (Status::Definitief, None) => "Openstaand".to_string(),
+                    (Status::Definitief, None) => "Niet betaald".to_string(),
                     (Status::Definitief, Some(op)) => {
                         format!("Betaald op {}", datum::toon(datum::van_db(&op)?))
                     }
