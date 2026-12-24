@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+calamine = "0.40"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde_json = "1"

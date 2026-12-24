@@ -41,7 +41,7 @@ fn eerdere_datum_vraagt_bevestiging() {
     };
     assert_eq!(meldingen[0].soort, Waarschuwing::EerdereDatum);
     let nummer = facturen::maak_definitief(&mut conn, id, &[Waarschuwing::EerdereDatum]).unwrap();
-    assert_eq!(nummer, "2026-002");
+    assert_eq!(nummer, "2026-0002");
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn onvolledig_concept_wordt_bewaard_maar_niet_definitief() {
     assert_eq!(ontbrekend, ["het aantal op regel 2"]);
     assert!(
         conn.execute(
-            "UPDATE facturen SET status = 'definitief', nummer = '2026-001' WHERE id = ?1",
+            "UPDATE facturen SET status = 'definitief', nummer = '2026-0001' WHERE id = ?1",
             [id],
         )
         .is_err(),
@@ -168,7 +168,7 @@ fn onvolledig_concept_wordt_bewaard_maar_niet_definitief() {
     assert_eq!(totaal_centen(&conn, id), 13_000);
     assert_eq!(
         facturen::maak_definitief(&mut conn, id, &[]).unwrap(),
-        "2026-001"
+        "2026-0001"
     );
 }
 
@@ -186,7 +186,7 @@ fn factuur_met_creditfactuur_niet_verwijderen() {
     facturen::verwijder(&mut conn, credit).unwrap();
     facturen::verwijder(&mut conn, id).unwrap();
     let (_, nummer) = definitief(&mut conn, klant_id, "12-03-2026", &[("Les", "1", "40")]);
-    assert_eq!(nummer, "2026-001");
+    assert_eq!(nummer, "2026-0001");
 }
 
 #[test]

@@ -9,6 +9,7 @@ pub mod geld;
 pub mod instellingen;
 pub mod klanten;
 pub mod kosten;
+pub mod moneybird;
 pub mod omzet;
 pub mod pdf;
 pub mod weergave;

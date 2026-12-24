@@ -626,9 +626,14 @@ function toonDefinitief(
         nav.factuur(await api.crediteren(factuur.id));
       }
     }),
-    knop("Pdf opslaan…", "", async () => {
-      status.textContent = await pdfMelding(factuur.id);
-    }),
+    // An invoice taken over from Moneybird has its pdf in Moneybird.
+    ...(factuur.overgenomen
+      ? []
+      : [
+          knop("Pdf opslaan…", "", async () => {
+            status.textContent = await pdfMelding(factuur.id);
+          }),
+        ]),
   );
   // Only the last invoice of its year can go, so the numbering keeps no gaps.
   if (factuur.verwijderbaar) {
@@ -670,6 +675,9 @@ function toonDefinitief(
         ? `Niet betaald, vervalt op ${factuur.vervaldatum}`
         : `Betaald op ${factuur.betaald_op}`,
     ),
+    ...(factuur.overgenomen
+      ? [el("p", { class: "toelichting" }, "Overgenomen uit Moneybird. De pdf staat in Moneybird.")]
+      : []),
     el(
       "div",
       { class: "naast" },

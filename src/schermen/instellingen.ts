@@ -1,9 +1,9 @@
 // Instellingen: own details, invoice settings, data file. Each field saves itself
 // when it changes.
 
-import type { InstellingenInvoer, InstellingVeld } from "../api";
+import type { InstellingenInvoer, InstellingVeld, JaarVoorbeeld, Voorbeeld } from "../api";
 import { api, isFoutData } from "../api";
-import { toonFout } from "../dialoog";
+import { bevestig, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
 import { metToelichting, tekstvak, veld, zetVeldfout } from "../formulier";
 import type { Navigatie } from "../navigatie";
@@ -34,8 +34,79 @@ export async function toonInstellingen(inhoud: HTMLElement, nav: Navigatie): Pro
       el("p", {}, "Al je gegevens staan in dit bestand:"),
       el("p", {}, el("code", {}, pad)),
     ),
+    moneybirdBlok(),
     overBlok(versie),
   );
+}
+
+/** Takes over clients, sent invoices and costs from yearly Moneybird exports. */
+function moneybirdBlok(): HTMLElement {
+  const status = el("p", { class: "status", role: "status" });
+  return el(
+    "section",
+    { class: "blok" },
+    el("h2", {}, "Overnemen uit Moneybird"),
+    el(
+      "p",
+      {},
+      "Kom je van Moneybird? Exporteer daar je administratie, één zipbestand per jaar. Kies hier de bestanden; je kunt meerdere jaren tegelijk kiezen.",
+    ),
+    el(
+      "p",
+      { class: "toelichting" },
+      "Je klanten, verstuurde facturen en kosten komen dan hierin. Een jaar dat hier al facturen of kosten heeft, wordt niet overgenomen.",
+    ),
+    el(
+      "p",
+      {},
+      knop("Moneybird-export kiezen…", "", async () => {
+        status.textContent = "";
+        try {
+          const voorbeeld = await api.moneybirdKiezen();
+          if (voorbeeld === null) {
+            return;
+          }
+          const zeker = await bevestig(
+            "Overnemen uit Moneybird?",
+            voorbeeldTeksten(voorbeeld),
+            "Overnemen",
+          );
+          if (!zeker) {
+            return;
+          }
+          const uitkomst = await api.moneybirdOvernemen();
+          status.textContent = `Overgenomen: ${aantal(uitkomst.klanten, "klant", "klanten")}, ${aantal(uitkomst.facturen, "factuur", "facturen")}, ${aantal(uitkomst.kosten, "kostenpost", "kostenposten")}.`;
+        } catch (fout) {
+          await toonFout("Niets overgenomen uit Moneybird", fout);
+        }
+      }),
+    ),
+    status,
+  );
+}
+
+function voorbeeldTeksten(voorbeeld: Voorbeeld): string[] {
+  return [
+    ...voorbeeld.jaren.map(jaarTekst),
+    `${aantal(voorbeeld.nieuwe_klanten, "nieuwe klant", "nieuwe klanten")}.`,
+    "Eerst wordt een kopie van je gegevens gemaakt.",
+  ];
+}
+
+function jaarTekst(jaar: JaarVoorbeeld): string {
+  const facturen =
+    jaar.facturen === 0
+      ? "geen facturen"
+      : `${aantal(jaar.facturen, "factuur", "facturen")}, samen ${jaar.omzet}`;
+  const kosten =
+    jaar.kosten === 0
+      ? "geen kosten"
+      : `${aantal(jaar.kosten, "kostenpost", "kostenposten")}, samen ${jaar.kostenbedrag}`;
+  return `${jaar.jaar}: ${facturen}; ${kosten}.`;
+}
+
+function aantal(n: number, enkel: string, meer: string): string {
+  return `${n} ${n === 1 ? enkel : meer}`;
 }
 
 /** Version, licences and a link to the source code. */

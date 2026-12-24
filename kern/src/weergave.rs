@@ -85,6 +85,8 @@ pub struct FactuurWeergave {
     pub betaald_op: Option<String>,
     /// Whether `facturen::verwijder` would delete this invoice.
     pub verwijderbaar: bool,
+    /// Taken over from Moneybird: its pdf is in Moneybird, not here.
+    pub overgenomen: bool,
     pub regels: Vec<RegelWeergave>,
     pub totaal: String,
     pub vrijstellingstekst: String,
@@ -152,7 +154,8 @@ pub fn haal(conn: &Connection, id: i64) -> Result<FactuurWeergave, Fout> {
     let kop = conn
         .query_row(
             "SELECT f.status, f.nummer, f.factuurdatum, f.leverdatum, f.betaald_op,
-                    f.klant_id, c.nummer, f.totaal_centen
+                    f.klant_id, c.nummer, f.totaal_centen,
+                    EXISTS (SELECT 1 FROM moneybird_facturen WHERE factuur_id = f.id)
              FROM facturen AS f LEFT JOIN facturen AS c ON c.id = f.credit_van_id
              WHERE f.id = ?1",
             [id],
@@ -166,12 +169,23 @@ pub fn haal(conn: &Connection, id: i64) -> Result<FactuurWeergave, Fout> {
                     r.get::<_, Option<i64>>(5)?,
                     r.get::<_, Option<String>>(6)?,
                     r.get::<_, i64>(7)?,
+                    r.get::<_, bool>(8)?,
                 ))
             },
         )
         .optional()?
         .ok_or(Fout::NietGevonden { wat: "Factuur", id })?;
-    let (status, nummer, factuurdatum, leverdatum, betaald_op, klant_id, credit_van, totaal) = kop;
+    let (
+        status,
+        nummer,
+        factuurdatum,
+        leverdatum,
+        betaald_op,
+        klant_id,
+        credit_van,
+        totaal,
+        overgenomen,
+    ) = kop;
     let status = Status::van_tekst(&status)?;
     let regels = facturen::lees_regels(conn, id)?
         .into_iter()
@@ -212,6 +226,7 @@ pub fn haal(conn: &Connection, id: i64) -> Result<FactuurWeergave, Fout> {
         vervaldatum: gegevens.vervaldatum,
         betaald_op: betaald_op.as_deref().map(toon_db_datum).transpose()?,
         verwijderbaar: facturen::is_verwijderbaar(conn, id)?,
+        overgenomen,
         regels,
         totaal: geld::formatteer_bedrag(totaal),
         vrijstellingstekst: gegevens.vrijstellingstekst,

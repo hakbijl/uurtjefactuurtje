@@ -126,7 +126,7 @@ function factuurTabel(facturen: FactuurSamenvatting[], nav: Navigatie): HTMLTabl
           "td",
           { colspan: "5", class: "leeg" },
           gekozenFilter === "alle"
-            ? "Nog geen facturen. Kies Nieuwe factuur om te beginnen."
+            ? "Nog geen facturen. Kies Nieuwe factuur om te beginnen. Kom je van Moneybird? Neem je facturen over via Instellingen."
             : "Geen facturen met deze status.",
         ),
       ),

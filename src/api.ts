@@ -113,6 +113,8 @@ export interface FactuurWeergave {
   vervaldatum: string;
   betaald_op: string | null;
   verwijderbaar: boolean;
+  /** Taken over from Moneybird: its pdf is in Moneybird, not here. */
+  overgenomen: boolean;
   regels: RegelWeergave[];
   totaal: string;
 }
@@ -176,6 +178,25 @@ export interface KostenOverzicht {
   totaal: string;
 }
 
+export interface JaarVoorbeeld {
+  jaar: number;
+  facturen: number;
+  omzet: string;
+  kosten: number;
+  kostenbedrag: string;
+}
+
+export interface Voorbeeld {
+  jaren: JaarVoorbeeld[];
+  nieuwe_klanten: number;
+}
+
+export interface Overgenomen {
+  klanten: number;
+  facturen: number;
+  kosten: number;
+}
+
 export const api = {
   databasePad: () => invoke<string>("database_pad"),
   vandaag: () => invoke<string>("vandaag"),
@@ -225,4 +246,8 @@ export const api = {
   bonKiezen: (id: number) => invoke<BonType | null>("bon_kiezen", { id }),
   bonBekijken: (id: number) => invoke<void>("bon_bekijken", { id }),
   bonVerwijderen: (id: number) => invoke<void>("bon_verwijderen", { id }),
+
+  /** Returns what would be taken over, or null when the dialog was cancelled. */
+  moneybirdKiezen: () => invoke<Voorbeeld | null>("moneybird_kiezen"),
+  moneybirdOvernemen: () => invoke<Overgenomen>("moneybird_overnemen"),
 };
