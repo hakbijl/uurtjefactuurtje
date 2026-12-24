@@ -4,12 +4,16 @@
 import type { InstellingenInvoer, InstellingVeld } from "../api";
 import { api, isFoutData } from "../api";
 import { toonFout } from "../dialoog";
-import { el } from "../dom";
-import { tekstvak, veld, zetVeldfout } from "../formulier";
+import { el, knop } from "../dom";
+import { metToelichting, tekstvak, veld, zetVeldfout } from "../formulier";
 import type { Navigatie } from "../navigatie";
 
 export async function toonInstellingen(inhoud: HTMLElement, nav: Navigatie): Promise<void> {
-  const [invoer, pad] = await Promise.all([api.instellingenLezen(), api.databasePad()]);
+  const [invoer, pad, versie] = await Promise.all([
+    api.instellingenLezen(),
+    api.databasePad(),
+    api.appVersie(),
+  ]);
   const { formulier, bewaren } = gegevensFormulier(invoer);
   nav.bewaakVerlaten(async () => {
     await bewaren();
@@ -29,6 +33,29 @@ export async function toonInstellingen(inhoud: HTMLElement, nav: Navigatie): Pro
       el("h2", {}, "Gegevens"),
       el("p", {}, "Al je gegevens staan in dit bestand:"),
       el("p", {}, el("code", {}, pad)),
+    ),
+    overBlok(versie),
+  );
+}
+
+/** Version, licences and a link to the source code. */
+function overBlok(versie: string): HTMLElement {
+  return el(
+    "section",
+    { class: "blok over" },
+    el("h2", {}, "Over Uurtje Factuurtje"),
+    el("p", {}, `Versie ${versie}`),
+    el("p", {}, "Vrije software, MIT-licentie. Lettertype Inter, SIL Open Font License."),
+    el(
+      "p",
+      {},
+      knop("Broncode op GitHub", "link", async () => {
+        try {
+          await api.openBroncode();
+        } catch (fout) {
+          await toonFout("Broncode niet geopend", fout);
+        }
+      }),
     ),
   );
 }
@@ -58,7 +85,7 @@ function gegevensFormulier(invoer: InstellingenInvoer): {
         "div",
         { class: "naast" },
         veld("iban", "IBAN", invoer.iban),
-        veld("tenaamstelling", "Tenaamstelling rekening", invoer.tenaamstelling),
+        veld("tenaamstelling", "Naam bij je rekening", invoer.tenaamstelling),
       ),
       el(
         "div",
@@ -75,9 +102,12 @@ function gegevensFormulier(invoer: InstellingenInvoer): {
         "div",
         { class: "naast" },
         veld("betaaltermijn_dagen", "Betaaltermijn in dagen", invoer.betaaltermijn_dagen),
-        veld("kor_grens", "KOR-omzetgrens in euro", invoer.kor_grens),
+        veld("kor_grens", "Omzetgrens kleineondernemersregeling (KOR)", invoer.kor_grens),
       ),
-      tekstvak("vrijstellingstekst", "Vrijstellingstekst", invoer.vrijstellingstekst),
+      metToelichting(
+        tekstvak("vrijstellingstekst", "Vrijstellingstekst", invoer.vrijstellingstekst),
+        "Staat op elke factuur, omdat je geen btw rekent.",
+      ),
       tekstvak("voettekst", "Voettekst", invoer.voettekst),
     ),
   );

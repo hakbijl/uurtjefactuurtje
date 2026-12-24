@@ -30,7 +30,10 @@ fn lijst_filtert_en_toont_status() {
 
     let alle = weergave::lijst(&conn, Filter::Alle).unwrap();
     let teksten: Vec<&str> = alle.iter().map(|f| f.status_tekst.as_str()).collect();
-    assert_eq!(teksten, ["Concept", "Openstaand", "Betaald op 12-03-2026"]);
+    assert_eq!(
+        teksten,
+        ["Concept", "Niet betaald", "Betaald op 12-03-2026"]
+    );
     assert_eq!(alle[1].nummer.as_deref(), Some("2026-002"));
     assert_eq!(alle[1].totaal, "€ 80,00");
     assert_eq!(alle[1].klant, "Koor De Lijster");

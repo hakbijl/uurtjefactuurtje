@@ -6,7 +6,14 @@ import type { Optie } from "../autocomplete";
 import { combobox } from "../autocomplete";
 import { bevestig, formulierDialoog, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
-import { foutRuimte, markeerVeldfouten, toonVeldfouten, veld, waarde } from "../formulier";
+import {
+  foutRuimte,
+  markeerVeldfouten,
+  metToelichting,
+  toonVeldfouten,
+  veld,
+  waarde,
+} from "../formulier";
 import { klantDialoog, legeKlant } from "../klantformulier";
 import type { Navigatie } from "../navigatie";
 
@@ -19,11 +26,15 @@ const BEWAAR_VERTRAGING_MS = 500;
 const REGELDELEN = ["omschrijving", "aantal", "stukprijs"] as const;
 type Regeldeel = (typeof REGELDELEN)[number];
 
-/** Opens an invoice, or the editor for a new one when `id` is null. */
+/**
+ * Opens an invoice, or the editor for a new one when `id` is null. A final invoice
+ * shows `melding` in its status line.
+ */
 export async function toonFactuur(
   inhoud: HTMLElement,
   nav: Navigatie,
   id: number | null,
+  melding: string,
 ): Promise<void> {
   if (id === null) {
     await toonEditor(inhoud, nav, null);
@@ -33,7 +44,7 @@ export async function toonFactuur(
   if (factuur.status === "concept") {
     await toonEditor(inhoud, nav, factuur);
   } else {
-    toonDefinitief(inhoud, nav, factuur);
+    toonDefinitief(inhoud, nav, factuur, melding);
   }
 }
 
@@ -58,7 +69,7 @@ function editorTitel(factuur: FactuurWeergave | null): string {
     return "Nieuwe factuur";
   }
   if (factuur.credit_van !== null) {
-    return `Creditfactuur voor ${factuur.credit_van} (concept)`;
+    return "Creditfactuur (concept)";
   }
   return "Factuur (concept)";
 }
@@ -172,7 +183,10 @@ async function toonEditor(
 
   // Dates; the delivery date follows the invoice date until it is changed.
   const factuurdatumVeld = veld("factuurdatum", "Factuurdatum", factuur?.factuurdatum ?? vandaag);
-  const leverdatumVeld = veld("leverdatum", "Leverdatum", factuur?.leverdatum ?? vandaag);
+  const leverdatumVeld = metToelichting(
+    veld("leverdatum", "Leverdatum", factuur?.leverdatum ?? vandaag),
+    "Wanneer je het werk deed of leverde.",
+  );
   const factuurdatum = factuurdatumVeld.querySelector("input");
   const leverdatum = leverdatumVeld.querySelector("input");
   if (factuurdatum === null || leverdatum === null) {
@@ -193,7 +207,11 @@ async function toonEditor(
 
   // Invoice lines.
   const regels = el("tbody", {});
-  const totaal = el("output", { class: "bedrag", "aria-live": "polite" });
+  const totaal = el("output", {
+    class: "bedrag",
+    "aria-live": "polite",
+    "aria-describedby": "totaal-uitleg",
+  });
   const toevoegen = knop("+ Regel toevoegen", "", () => {
     voegRegelToe(legeRegel()).querySelector("input")?.focus();
   });
@@ -371,7 +389,21 @@ async function toonEditor(
       ),
       regels,
     ),
-    el("div", { class: "onder" }, toevoegen, el("p", { class: "totaal" }, "Totaal ", totaal)),
+    el(
+      "div",
+      { class: "onder" },
+      toevoegen,
+      el(
+        "div",
+        { class: "totaalblok" },
+        el("p", { class: "totaal" }, "Totaal ", totaal),
+        el(
+          "p",
+          { class: "toelichting", id: "totaal-uitleg" },
+          "Zonder btw: je valt onder de kleineondernemersregeling. Dit is het hele bedrag.",
+        ),
+      ),
+    ),
   );
   formulier.addEventListener("input", (gebeurtenis) => {
     status.textContent = "";
@@ -406,7 +438,9 @@ async function toonEditor(
     return mislukt ? null : id;
   };
 
-  const maakDefinitief = async (): Promise<void> => {
+  // Marking as sent gives the invoice its number; the save dialog for the pdf to
+  // send then opens straight away.
+  const markeerVerstuurd = async (): Promise<void> => {
     const factuurId = await bewaardId();
     if (factuurId === null) {
       return;
@@ -416,16 +450,16 @@ async function toonEditor(
     try {
       meldingen = await api.definitiefControleren(factuurId);
     } catch (fout) {
-      await toonFout("Nog niet definitief", fout);
+      await toonFout("Nog niet als verstuurd gemarkeerd", fout);
       return;
     }
     const zeker = await bevestig(
-      meldingen.length === 0 ? "Factuur definitief maken?" : "Let op",
+      meldingen.length === 0 ? "Factuur als verstuurd markeren?" : "Let op",
       [
         ...meldingen.map((melding) => melding.tekst),
-        "De factuur krijgt een factuurnummer. Daarna kun je hem niet meer wijzigen.",
+        "De factuur krijgt een nummer en ligt daarna vast. Daarna kies je waar je de pdf opslaat.",
       ],
-      meldingen.length === 0 ? "Definitief maken" : "Toch definitief maken",
+      meldingen.length === 0 ? "Markeren als verstuurd" : "Toch markeren als verstuurd",
     );
     if (!zeker) {
       return;
@@ -436,10 +470,10 @@ async function toonEditor(
         meldingen.map((melding) => melding.soort),
       );
     } catch (fout) {
-      await toonFout("Nog niet definitief", fout);
+      await toonFout("Niet als verstuurd gemarkeerd", fout);
       return;
     }
-    nav.factuur(factuurId);
+    nav.factuur(factuurId, await pdfMelding(factuurId));
   };
 
   const verwijderen = knop("Concept verwijderen", "gevaar apart", async () => {
@@ -472,18 +506,19 @@ async function toonEditor(
       titel,
       el("p", { class: "toelichting" }, "Wat je invult, wordt vanzelf bewaard."),
     ),
+    ...(factuur?.credit_van == null ? [] : [creditRegel(factuur.credit_van)]),
     formulier,
     el(
       "div",
       { class: "knoppen acties" },
       verwijderen,
-      knop("Pdf opslaan…", "", async () => {
+      knop("Voorbeeld-pdf…", "", async () => {
         const factuurId = await bewaardId();
         if (factuurId !== null) {
-          await pdfOpslaan(factuurId, status);
+          status.textContent = await pdfMelding(factuurId);
         }
       }),
-      knop("Definitief maken", "primair", maakDefinitief),
+      knop("Markeren als verstuurd…", "primair", markeerVerstuurd),
     ),
     status,
   );
@@ -493,23 +528,34 @@ async function toonEditor(
   }
 }
 
-/** Saves invoice `id` as a pdf through the save dialog and reports it in `status`. */
-async function pdfOpslaan(id: number, status: HTMLElement): Promise<void> {
+/** Saves invoice `id` as a pdf through the save dialog; returns the line for the status. */
+async function pdfMelding(id: number): Promise<string> {
   try {
     const pad = await api.pdfOpslaan(id);
     if (pad !== null) {
-      status.textContent = `Pdf opgeslagen: ${pad}`;
+      return `Pdf opgeslagen: ${pad}`;
     }
   } catch (fout) {
     await toonFout("Pdf niet opgeslagen", fout);
   }
+  return "Pdf niet opgeslagen. Kies Pdf opslaan… om hem alsnog op te slaan.";
+}
+
+/** Line under the title of a credit invoice, naming the invoice it reverses. */
+function creditRegel(origineel: string): HTMLElement {
+  return el("p", { class: "credit-regel" }, `Draait factuur ${origineel} terug.`);
 }
 
 function legeRegel(): RegelInvoer {
   return { omschrijving: "", aantal: "", stukprijs: "" };
 }
 
-function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWeergave): void {
+function toonDefinitief(
+  inhoud: HTMLElement,
+  nav: Navigatie,
+  factuur: FactuurWeergave,
+  melding: string,
+): void {
   const nummer = factuur.nummer ?? "";
   const opnieuw = (): void => nav.factuur(factuur.id);
 
@@ -524,7 +570,7 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
     ),
   );
 
-  const status = el("p", { class: "status", role: "status" });
+  const status = el("p", { class: "status", role: "status" }, melding);
   // Payment action last: it is the primary one while the invoice is unpaid.
   const acties = el("div", { class: "knoppen acties" });
   if (factuur.betaald_op === null) {
@@ -567,11 +613,12 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
     );
   }
   acties.prepend(
-    knop("Crediteren", "", async () => {
+    knop("Terugdraaien…", "", async () => {
       const zeker = await bevestig(
-        "Factuur crediteren?",
+        `Factuur ${nummer} terugdraaien?`,
         [
-          `Er komt een creditfactuur voor ${nummer} met dezelfde regels en negatieve aantallen. Die is eerst een concept, zodat je hem kunt nakijken.`,
+          `Je maakt een creditfactuur: een factuur met min-bedragen die factuur ${nummer} ongedaan maakt. Stuur die ook naar je klant.`,
+          "De creditfactuur begint als concept, zodat je hem kunt nakijken.",
         ],
         "Creditfactuur maken",
       );
@@ -579,7 +626,9 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
         nav.factuur(await api.crediteren(factuur.id));
       }
     }),
-    knop("Pdf opslaan…", "", () => pdfOpslaan(factuur.id, status)),
+    knop("Pdf opslaan…", "", async () => {
+      status.textContent = await pdfMelding(factuur.id);
+    }),
   );
   // Only the last invoice of its year can go, so the numbering keeps no gaps.
   if (factuur.verwijderbaar) {
@@ -588,7 +637,7 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
         const zeker = await bevestig(
           `Factuur ${nummer} verwijderen?`,
           [
-            "Al naar je klant gestuurd? Draai hem dan liever terug met een creditfactuur.",
+            "Al naar je klant gestuurd? Kies dan liever Terugdraaien. Zo maak je een creditfactuur.",
             `Je volgende factuur krijgt dan weer nummer ${nummer}.`,
           ],
           "Verwijderen",
@@ -613,11 +662,12 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
       { class: "kop" },
       el("h1", {}, factuur.credit_van === null ? `Factuur ${nummer}` : `Creditfactuur ${nummer}`),
     ),
+    ...(factuur.credit_van === null ? [] : [creditRegel(factuur.credit_van)]),
     el(
       "p",
       { class: factuur.betaald_op === null ? "status-regel" : "status-regel betaald" },
       factuur.betaald_op === null
-        ? `Openstaand, vervalt op ${factuur.vervaldatum}`
+        ? `Niet betaald, vervalt op ${factuur.vervaldatum}`
         : `Betaald op ${factuur.betaald_op}`,
     ),
     el(
@@ -627,9 +677,6 @@ function toonDefinitief(inhoud: HTMLElement, nav: Navigatie, factuur: FactuurWee
       el(
         "dl",
         { class: "datums" },
-        ...(factuur.credit_van === null
-          ? []
-          : [el("dt", {}, "Crediteert"), el("dd", {}, factuur.credit_van)]),
         el("dt", {}, "Factuurdatum"),
         el("dd", {}, factuur.factuurdatum),
         el("dt", {}, "Leverdatum"),

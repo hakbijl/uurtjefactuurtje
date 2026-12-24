@@ -56,25 +56,25 @@ pub enum Fout {
     #[error("Controleer de invoer: {}", veldmeldingen(.0))]
     Validatie(Vec<Veldfout>),
 
-    #[error("Deze factuur kan nog niet definitief worden. Ontbreekt: {}.", .0.join(", "))]
+    #[error("Je kunt deze factuur nog niet als verstuurd markeren. Ontbreekt: {}.", .0.join(", "))]
     OntbrekendeGegevens(Vec<String>),
 
     #[error("{}", waarschuwingen(.0))]
     BevestigingNodig(Vec<Melding>),
 
-    #[error("Een definitieve factuur kan niet worden gewijzigd.")]
+    #[error("Een verstuurde factuur kan niet worden gewijzigd.")]
     Onveranderlijk,
 
     #[error(
-        "Alleen de laatste definitieve factuur van een jaar kan worden verwijderd. \
-         Maak voor deze factuur een creditfactuur."
+        "Alleen de laatste verstuurde factuur van een jaar kan worden verwijderd. \
+         Draai deze factuur terug met een creditfactuur."
     )]
     NietLaatsteFactuur,
 
     #[error("Bij deze factuur hoort een creditfactuur. Verwijder die eerst.")]
     HeeftCreditfactuur,
 
-    #[error("Dit kan alleen bij een definitieve factuur.")]
+    #[error("Dit kan alleen bij een verstuurde factuur.")]
     NietDefinitief,
 
     #[error("{wat} bestaat niet (meer) (id {id}).")]

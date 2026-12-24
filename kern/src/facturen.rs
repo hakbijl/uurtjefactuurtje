@@ -391,7 +391,7 @@ pub fn maak_definitief(
     )?;
     if gewijzigd != 1 {
         return Err(Fout::OngeldigeOpslag(format!(
-            "factuur {id} kon niet definitief worden gemaakt"
+            "factuur {id} kon niet als verstuurd worden gemarkeerd"
         )));
     }
     tx.commit()?;
@@ -559,7 +559,7 @@ fn waarschuwingen(
             meldingen.push(Melding {
                 soort: Waarschuwing::EerdereDatum,
                 tekst: format!(
-                    "De factuurdatum {} ligt vóór de datum van de laatste definitieve factuur \
+                    "De factuurdatum {} ligt vóór de datum van de laatste verstuurde factuur \
                      ({}). Klopt deze datum?",
                     datum::toon(factuurdatum),
                     datum::toon(laatste)
