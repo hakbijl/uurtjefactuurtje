@@ -5,14 +5,30 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type Waarschuwing = "eerdere_datum" | "kor_grens";
 
+/** A fixed web page; Rust holds the address. */
+export type Pagina = "broncode" | "kor" | "kor_afmelden";
+
+/** Part of a text (`tekst`) that links to a page. */
+export interface Verwijzing {
+  tekst: string;
+  pagina: Pagina;
+}
+
 export interface Melding {
   soort: Waarschuwing;
   tekst: string;
+  link: Verwijzing | null;
 }
 
 export interface Veldfout {
   veld: string;
   melding: string;
+}
+
+/** A date as shown (dd-mm-jjjj) and as the native date picker wants it (JJJJ-MM-DD). */
+export interface DatumInvoer {
+  tekst: string;
+  iso: string;
 }
 
 /** Error as sent by Rust (`Fout`). */
@@ -21,6 +37,8 @@ export interface FoutData {
   melding: string;
   velden: Veldfout[];
   waarschuwingen: Melding[];
+  /** True when own details in Instellingen are missing for an invoice. */
+  instellingen_ontbreken: boolean;
 }
 
 export function isFoutData(waarde: unknown): waarde is FoutData {
@@ -114,7 +132,6 @@ export interface FactuurWeergave {
   betaald_op: string | null;
   verwijderbaar: boolean;
   /** Taken over from Moneybird: its pdf is in Moneybird, not here. */
-  overgenomen: boolean;
   regels: RegelWeergave[];
   totaal: string;
 }
@@ -178,6 +195,20 @@ export interface KostenOverzicht {
   totaal: string;
 }
 
+export interface Jaarresultaat {
+  jaar: number;
+  omzet: string;
+  kosten: string;
+  resultaat: string;
+}
+
+export interface ResultaatOverzicht {
+  /** E.g. "Resultaat van 2020 tot en met 2026". */
+  kop: string;
+  totaal: string;
+  jaren: Jaarresultaat[];
+}
+
 export interface JaarVoorbeeld {
   jaar: number;
   facturen: number;
@@ -186,9 +217,24 @@ export interface JaarVoorbeeld {
   kostenbedrag: string;
 }
 
+/** A chosen Moneybird file that is not taken over, with the reasons. */
+export interface Afgewezen {
+  jaar: number | null;
+  bestand: string;
+  redenen: string[];
+}
+
 export interface Voorbeeld {
+  /** The years that can be taken over. */
   jaren: JaarVoorbeeld[];
+  afgewezen: Afgewezen[];
   nieuwe_klanten: number;
+}
+
+export interface PdfOpgeslagen {
+  pad: string;
+  /** Whether the system viewer could open it. */
+  geopend: boolean;
 }
 
 export interface Overgenomen {
@@ -200,8 +246,12 @@ export interface Overgenomen {
 export const api = {
   databasePad: () => invoke<string>("database_pad"),
   vandaag: () => invoke<string>("vandaag"),
+  /** Reads a typed or picked date; null when it is not a date. */
+  datumLezen: (tekst: string) => invoke<DatumInvoer | null>("datum_lezen", { tekst }),
   appVersie: () => invoke<string>("app_versie"),
-  openBroncode: () => invoke<void>("open_broncode"),
+  openPagina: (pagina: Pagina) => invoke<void>("open_pagina", { pagina }),
+  /** The amount in standard notation ("1.000,00"), or null when it is no amount. */
+  bedragLezen: (tekst: string) => invoke<string | null>("bedrag_lezen", { tekst }),
   ditJaar: () => invoke<number>("dit_jaar"),
 
   instellingenLezen: () => invoke<InstellingenInvoer>("instellingen_lezen"),
@@ -237,12 +287,13 @@ export const api = {
 
   kostenOverzicht: (jaar: number) => invoke<KostenOverzicht>("kosten_overzicht", { jaar }),
   kostenJaren: () => invoke<number[]>("kosten_jaren"),
+  resultaatOverzicht: () => invoke<ResultaatOverzicht>("resultaat_overzicht"),
   kostToevoegen: (invoer: KostInvoer) => invoke<number>("kost_toevoegen", { invoer }),
   kostWijzigen: (id: number, invoer: KostInvoer) =>
     invoke<number>("kost_wijzigen", { id, invoer }),
   kostVerwijderen: (id: number) => invoke<void>("kost_verwijderen", { id }),
   /** Returns the saved path, or null when the save dialog was cancelled. */
-  pdfOpslaan: (id: number) => invoke<string | null>("pdf_opslaan", { id }),
+  pdfOpslaan: (id: number) => invoke<PdfOpgeslagen | null>("pdf_opslaan", { id }),
   bonKiezen: (id: number) => invoke<BonType | null>("bon_kiezen", { id }),
   bonBekijken: (id: number) => invoke<void>("bon_bekijken", { id }),
   bonVerwijderen: (id: number) => invoke<void>("bon_verwijderen", { id }),

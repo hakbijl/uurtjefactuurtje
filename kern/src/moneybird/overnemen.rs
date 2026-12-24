@@ -1,6 +1,6 @@
 //! Writes yearly Moneybird exports into the database, all in one transaction.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use chrono::Datelike;
@@ -8,8 +8,9 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
 
 use super::export::{Factuur, Jaarexport, Klant};
+use super::{Afgewezen, Keuze, sorteer};
 use crate::klanten::{self, KlantInvoer};
-use crate::{Fout, datum, db, geld};
+use crate::{Fout, datum, db, geld, instellingen};
 
 /// What taking over would add, per year.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -24,8 +25,11 @@ pub struct JaarVoorbeeld {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Voorbeeld {
+    /// The years that can be taken over.
     pub jaren: Vec<JaarVoorbeeld>,
-    /// Clients not yet in the program, over all years.
+    /// The files that cannot be taken over, with the reasons.
+    pub afgewezen: Vec<Afgewezen>,
+    /// Clients not yet in the program, over the years that can be taken over.
     pub nieuwe_klanten: usize,
 }
 
@@ -36,9 +40,29 @@ pub struct Overgenomen {
     pub kosten: usize,
 }
 
-/// What `neem_over` would add. Fails as `neem_over` would when a year is not empty.
-pub fn voorbeeld(conn: &Connection, exports: &[Jaarexport]) -> Result<Voorbeeld, Fout> {
-    controleer_leeg(conn, exports)?;
+/// What taking over `keuze` would add. A year that already has invoices or costs here
+/// is set apart. Returns the preview and the exports that can be taken over. Fails when
+/// own details are missing, as `neem_over` does.
+pub fn voorbeeld(conn: &Connection, keuze: Keuze) -> Result<(Voorbeeld, Vec<Jaarexport>), Fout> {
+    controleer_eigen_gegevens(conn)?;
+    let Keuze {
+        exports: gekozen,
+        mut afgewezen,
+    } = keuze;
+    let mut exports = Vec::new();
+    for export in gekozen {
+        let redenen = bezet(conn, &export)?;
+        if redenen.is_empty() {
+            exports.push(export);
+        } else {
+            afgewezen.push(Afgewezen {
+                jaar: Some(export.jaar),
+                bestand: export.bestand.clone(),
+                redenen,
+            });
+        }
+    }
+    sorteer(&mut afgewezen);
     let mut gezien = HashSet::new();
     let mut nieuwe_klanten = 0;
     for klant in exports.iter().flat_map(|export| &export.klanten) {
@@ -62,16 +86,21 @@ pub fn voorbeeld(conn: &Connection, exports: &[Jaarexport]) -> Result<Voorbeeld,
             })
         })
         .collect::<Result<_, Fout>>()?;
-    Ok(Voorbeeld {
-        jaren,
-        nieuwe_klanten,
-    })
+    Ok((
+        Voorbeeld {
+            jaren,
+            afgewezen,
+            nieuwe_klanten,
+        },
+        exports,
+    ))
 }
 
 /// Takes over the exports: their clients (an existing client with the same name is
 /// reused), sent invoices with their own numbers, and costs. The invoice numbering of
 /// each year continues after the highest number taken over. A copy of the database is
-/// made first, in `kopiemap`.
+/// made first, in `kopiemap`. Fails, taking over nothing, when own details are missing
+/// (they go on the pdf of every invoice taken over) or a year is no longer empty.
 pub fn neem_over(
     conn: &mut Connection,
     kopiemap: &Path,
@@ -79,7 +108,14 @@ pub fn neem_over(
 ) -> Result<Overgenomen, Fout> {
     db::maak_kopie(conn, kopiemap, "voor-moneybird")?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    controleer_leeg(&tx, exports)?;
+    controleer_eigen_gegevens(&tx)?;
+    let mut problemen = Vec::new();
+    for export in exports {
+        problemen.extend(bezet(&tx, export)?);
+    }
+    if !problemen.is_empty() {
+        return Err(Fout::Moneybird(problemen));
+    }
     let mut klant_ids: HashMap<&str, i64> = HashMap::new();
     let mut uitkomst = Overgenomen {
         klanten: 0,
@@ -131,46 +167,54 @@ pub fn neem_over(
     Ok(uitkomst)
 }
 
-/// Refuses a year that already has sent invoices (when the export has invoices) or
-/// costs (when the export has costs), so nothing is taken over twice and no number is
-/// used twice.
-fn controleer_leeg(conn: &Connection, exports: &[Jaarexport]) -> Result<(), Fout> {
-    let mut problemen = Vec::new();
-    for export in exports {
-        let jaar = export.jaar.to_string();
-        let heeft =
-            |sql: &str| -> Result<bool, Fout> { Ok(conn.query_row(sql, [&jaar], |r| r.get(0))?) };
-        if !export.facturen.is_empty()
-            && heeft(
-                "SELECT EXISTS (SELECT 1 FROM facturen
-                 WHERE status = 'definitief' AND substr(factuurdatum, 1, 4) = ?1)",
-            )?
-        {
-            problemen.push(format!(
-                "In {jaar} staan al verstuurde facturen. Facturen overnemen kan alleen voor een \
-                 jaar zonder verstuurde facturen."
-            ));
-        }
-        let kostenjaren: HashSet<i32> = export.kosten.iter().map(|k| k.datum.year()).collect();
-        for kostenjaar in kostenjaren {
-            if conn.query_row(
-                "SELECT EXISTS (SELECT 1 FROM kosten WHERE substr(datum, 1, 4) = ?1)",
-                [kostenjaar.to_string()],
-                |r| r.get(0),
-            )? {
-                problemen.push(format!(
-                    "In {kostenjaar} staan al kosten. Kosten overnemen kan alleen voor een jaar \
-                     zonder kosten."
-                ));
-            }
-        }
-    }
-    problemen.dedup();
-    if problemen.is_empty() {
+/// The invoices taken over get a snapshot of the own details, like any sent invoice,
+/// so they must be complete first.
+fn controleer_eigen_gegevens(conn: &Connection) -> Result<(), Fout> {
+    let ontbrekend = instellingen::ontbrekend_voor_factuur(&instellingen::lees(conn)?);
+    if ontbrekend.is_empty() {
         Ok(())
     } else {
-        Err(Fout::Moneybird(problemen))
+        Err(Fout::Moneybird(vec![format!(
+            "Vul eerst je eigen gegevens in; ze komen op de pdf van elke overgenomen \
+             factuur. Ontbreekt: {}.",
+            ontbrekend.join(", ")
+        )]))
     }
+}
+
+/// Why `export` cannot be taken over here: its year already has sent invoices (when
+/// the export has invoices) or costs (when the export has costs). Empty when it can.
+/// This keeps anything from being taken over twice and any number from being used twice.
+fn bezet(conn: &Connection, export: &Jaarexport) -> Result<Vec<String>, Fout> {
+    let mut problemen = Vec::new();
+    let jaar = export.jaar;
+    let heeft_facturen: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM facturen
+         WHERE status = 'definitief' AND substr(factuurdatum, 1, 4) = ?1)",
+        [jaar.to_string()],
+        |r| r.get(0),
+    )?;
+    if !export.facturen.is_empty() && heeft_facturen {
+        problemen.push(format!(
+            "In {jaar} staan al verstuurde facturen. Facturen overnemen kan alleen voor een \
+             jaar zonder verstuurde facturen."
+        ));
+    }
+    let kostenjaren: BTreeSet<i32> = export.kosten.iter().map(|k| k.datum.year()).collect();
+    for kostenjaar in kostenjaren {
+        let heeft_kosten: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM kosten WHERE substr(datum, 1, 4) = ?1)",
+            [kostenjaar.to_string()],
+            |r| r.get(0),
+        )?;
+        if heeft_kosten {
+            problemen.push(format!(
+                "In {kostenjaar} staan al kosten. Kosten overnemen kan alleen voor een jaar \
+                 zonder kosten."
+            ));
+        }
+    }
+    Ok(problemen)
 }
 
 /// The client taken over before from the same Moneybird contact, or else a client

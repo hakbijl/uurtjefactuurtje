@@ -22,6 +22,12 @@ pub fn formatteer_bedrag(centen: i64) -> String {
     format!("€ {}", bedrag_als_invoer(centen))
 }
 
+/// Rewrites an amount in standard notation: "1000" and "2001.000,00" become "1.000,00"
+/// and "2.001.000,00". `None` when the text is no amount.
+pub fn herschrijf_bedrag(tekst: &str) -> Option<String> {
+    parse_bedrag(tekst).ok().map(bedrag_als_invoer)
+}
+
 /// Formats cents for an input field: "1.234,56", without euro sign.
 pub fn bedrag_als_invoer(centen: i64) -> String {
     formatteer_decimaal(centen, DECIMALEN_BEDRAG, DECIMALEN_BEDRAG as usize)
@@ -65,11 +71,12 @@ fn parse_decimaal(tekst: &str, decimalen: u32, voorbeeld: &str) -> Result<i64, S
         Some(rest) => (true, rest),
         None => (false, schoon.strip_prefix('+').unwrap_or(&schoon)),
     };
+    let met_komma = zonder_teken.contains(',');
     let (geheel, fractie) = zonder_teken.split_once(',').unwrap_or((zonder_teken, ""));
 
     let ongeldig = || format!("Geen geldig getal. Schrijf bijvoorbeeld {voorbeeld}.");
     if (geheel.is_empty() && fractie.is_empty())
-        || !geldig_geheel_deel(geheel)
+        || !geldig_geheel_deel(geheel, met_komma)
         || !fractie.bytes().all(|b| b.is_ascii_digit())
     {
         return Err(ongeldig());
@@ -101,17 +108,17 @@ fn parse_decimaal(tekst: &str, decimalen: u32, voorbeeld: &str) -> Result<i64, S
     Ok(if negatief { -waarde } else { waarde })
 }
 
-/// Digits, optionally grouped by dots in groups of three ("1.234.567").
-fn geldig_geheel_deel(geheel: &str) -> bool {
+/// Digits, optionally with dots as thousand separators. With a decimal comma every dot
+/// is one, wherever it stands ("2001.000,00"). Without one, a dot must come before a
+/// group of three digits ("2001.000"), so "12.50" is not read as 1250.
+fn geldig_geheel_deel(geheel: &str, met_komma: bool) -> bool {
+    let alleen_cijfers = |deel: &str| deel.bytes().all(|b| b.is_ascii_digit());
+    if met_komma {
+        return alleen_cijfers(&geheel.replace('.', ""));
+    }
     let mut groepen = geheel.split('.');
     let eerste = groepen.next().unwrap_or("");
-    let alleen_cijfers = |deel: &str| deel.bytes().all(|b| b.is_ascii_digit());
-    if !geheel.contains('.') {
-        return alleen_cijfers(geheel);
-    }
-    (1..=3).contains(&eerste.len())
-        && alleen_cijfers(eerste)
-        && groepen.all(|groep| groep.len() == 3 && alleen_cijfers(groep))
+    alleen_cijfers(eerste) && groepen.all(|groep| groep.len() == 3 && alleen_cijfers(groep))
 }
 
 fn formatteer_decimaal(waarde: i64, decimalen: u32, min_decimalen: usize) -> String {
@@ -154,11 +161,27 @@ mod tests {
         assert_eq!(parse_bedrag("-0,33"), Ok(-33));
         assert_eq!(parse_bedrag(",5"), Ok(50));
         assert_eq!(parse_bedrag("1.000.000"), Ok(100_000_000));
+        // Dots in the wrong place, e.g. after editing 200.000,00 into 2001.000,00.
+        assert_eq!(parse_bedrag("2001.000,00"), Ok(200_100_000));
+        assert_eq!(parse_bedrag("2001.000"), Ok(200_100_000));
         for fout in [
             "", "12.50", "1,234", "1,2,3", "abc", "1.23.456", "--5", "1e3",
         ] {
             assert!(parse_bedrag(fout).is_err(), "{fout:?} should be rejected");
         }
+    }
+
+    #[test]
+    fn bedragen_herschrijven() {
+        assert_eq!(herschrijf_bedrag("1000").as_deref(), Some("1.000,00"));
+        assert_eq!(
+            herschrijf_bedrag("2001.000,00").as_deref(),
+            Some("2.001.000,00")
+        );
+        assert_eq!(herschrijf_bedrag("€ 85,5").as_deref(), Some("85,50"));
+        assert_eq!(herschrijf_bedrag("-12").as_deref(), Some("-12,00"));
+        assert_eq!(herschrijf_bedrag("12.50"), None);
+        assert_eq!(herschrijf_bedrag(""), None);
     }
 
     #[test]

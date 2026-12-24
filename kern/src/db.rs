@@ -16,6 +16,7 @@ const MIGRATIES: &[&str] = &[
     include_str!("../migraties/002_kosten.sql"),
     include_str!("../migraties/003_zelf_bewaren.sql"),
     include_str!("../migraties/004_moneybird.sql"),
+    include_str!("../migraties/005_korte_nummers.sql"),
 ];
 
 /// Schema version written by this program.
@@ -101,10 +102,35 @@ fn configureer(conn: &Connection) -> Result<(), Fout> {
     Ok(())
 }
 
+/// Runs migration `versie` in one transaction, with foreign keys off: a migration may
+/// rebuild a table, and dropping a table that others refer to would otherwise delete
+/// or block their rows (SQLite's procedure for schema changes). Before committing, every
+/// reference must still hold.
 fn pas_toe(conn: &mut Connection, versie: i64, sql: &str) -> Result<(), Fout> {
+    let migratiefout = |bron| Fout::Migratie { versie, bron };
+    // PRAGMA foreign_keys has no effect inside a transaction, so it is set around it.
+    conn.pragma_update(None, "foreign_keys", false)
+        .map_err(migratiefout)?;
+    let uitkomst = pas_toe_zonder_verwijzingen(conn, versie, sql);
+    conn.pragma_update(None, "foreign_keys", true)
+        .map_err(migratiefout)?;
+    uitkomst
+}
+
+fn pas_toe_zonder_verwijzingen(conn: &mut Connection, versie: i64, sql: &str) -> Result<(), Fout> {
     let migratiefout = |bron| Fout::Migratie { versie, bron };
     let tx = conn.transaction().map_err(migratiefout)?;
     tx.execute_batch(sql).map_err(migratiefout)?;
+    let gebroken: i64 = tx
+        .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+            r.get(0)
+        })
+        .map_err(migratiefout)?;
+    if gebroken > 0 {
+        return Err(Fout::Intern(format!(
+            "migratie naar versie {versie} laat {gebroken} verwijzingen kapot"
+        )));
+    }
     tx.pragma_update(None, "user_version", versie)
         .map_err(migratiefout)?;
     tx.commit().map_err(migratiefout)?;
@@ -180,6 +206,73 @@ mod tests {
         let conn = open(&pad, &kopiemap).unwrap();
         assert_eq!(schemaversie(&conn).unwrap(), laatste_schemaversie());
         assert!(bestanden_in(&kopiemap).is_empty());
+    }
+
+    #[test]
+    fn korte_nummers_migreren_met_bestaande_facturen() {
+        let map = tempfile::tempdir().unwrap();
+        let pad = map.path().join("db.sqlite");
+        let kopiemap = map.path().join("kopieen");
+        let mut conn = Connection::open(&pad).unwrap();
+        migreer_met(&mut conn, &kopiemap, &MIGRATIES[..4]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO klanten (id, naam, adres, postcode, plaats)
+                 VALUES (1, 'Koor', 'Straat 1', '1234 AB', 'Ergens');
+             INSERT INTO facturen (id, factuurdatum, leverdatum, vervaldatum, klant_id,
+                                   klant_naam, eigen_bedrijfsnaam, vrijstellingstekst,
+                                   totaal_centen)
+                 VALUES (1, '2025-01-30', '2025-01-30', '2025-02-13', 1, 'Koor', 'Ik',
+                         'Vrijgesteld', 8500);
+             INSERT INTO factuurregels (factuur_id, volgorde, omschrijving,
+                                        aantal_duizendsten, stukprijs_centen,
+                                        regeltotaal_centen)
+                 VALUES (1, 1, 'Les', 1000, 8500, 8500);
+             UPDATE facturen SET status = 'definitief', nummer = '2025-0001' WHERE id = 1;
+             INSERT INTO moneybird_klanten (klant_id, moneybird_id) VALUES (1, 'k1');
+             INSERT INTO moneybird_facturen (factuur_id, moneybird_id) VALUES (1, 'f1');",
+        )
+        .unwrap();
+
+        migreer_met(&mut conn, &kopiemap, MIGRATIES).unwrap();
+
+        let tel = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            tel("SELECT count(*) FROM factuurregels WHERE factuur_id = 1"),
+            1
+        );
+        assert_eq!(
+            tel("SELECT count(*) FROM moneybird_facturen WHERE factuur_id = 1"),
+            1
+        );
+        assert_eq!(tel("PRAGMA foreign_keys"), 1);
+        assert!(
+            conn.execute("UPDATE facturen SET totaal_centen = 1 WHERE id = 1", [])
+                .is_err(),
+            "a final invoice stays immutable"
+        );
+        assert!(
+            conn.execute("DELETE FROM factuurregels WHERE factuur_id = 1", [])
+                .is_err()
+        );
+        conn.execute_batch(
+            "INSERT INTO facturen (id, factuurdatum, leverdatum, vervaldatum, klant_id,
+                                   klant_naam, eigen_bedrijfsnaam, vrijstellingstekst)
+                 VALUES (2, '2020-03-01', '2020-03-01', '2020-03-31', 1, 'Koor', 'Ik',
+                         'Vrijgesteld');
+             INSERT INTO factuurregels (factuur_id, volgorde, omschrijving,
+                                        aantal_duizendsten, stukprijs_centen,
+                                        regeltotaal_centen)
+                 VALUES (2, 1, 'Les', 1000, 100, 100);
+             UPDATE facturen SET status = 'definitief', nummer = '2020-01' WHERE id = 2;",
+        )
+        .expect("a number with two digits is accepted");
+        assert!(
+            conn.execute(
+                "UPDATE facturen SET status = 'definitief', nummer = '2020-' WHERE id = 2",
+                []
+            )
+            .is_err()
+        );
     }
 
     #[test]

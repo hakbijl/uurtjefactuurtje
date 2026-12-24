@@ -1,12 +1,19 @@
 // Instellingen: own details, invoice settings, data file. Each field saves itself
 // when it changes.
 
-import type { InstellingenInvoer, InstellingVeld, JaarVoorbeeld, Voorbeeld } from "../api";
+import type {
+  Afgewezen,
+  InstellingenInvoer,
+  InstellingVeld,
+  JaarVoorbeeld,
+  Voorbeeld,
+} from "../api";
 import { api, isFoutData } from "../api";
-import { bevestig, toonFout } from "../dialoog";
+import { bevestig, meld, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
 import { metToelichting, tekstvak, veld, zetVeldfout } from "../formulier";
 import type { Navigatie } from "../navigatie";
+import { paginaLink } from "../pagina";
 
 export async function toonInstellingen(inhoud: HTMLElement, nav: Navigatie): Promise<void> {
   const [invoer, pad, versie] = await Promise.all([
@@ -14,7 +21,8 @@ export async function toonInstellingen(inhoud: HTMLElement, nav: Navigatie): Pro
     api.databasePad(),
     api.appVersie(),
   ]);
-  const { formulier, bewaren } = gegevensFormulier(invoer);
+  const hint = el("p", { class: "toelichting bewaard", role: "status" });
+  const { formulier, bewaren } = gegevensFormulier(invoer, hint);
   nav.bewaakVerlaten(async () => {
     await bewaren();
     return true;
@@ -24,7 +32,7 @@ export async function toonInstellingen(inhoud: HTMLElement, nav: Navigatie): Pro
       "header",
       { class: "kop" },
       el("h1", {}, "Instellingen"),
-      el("p", { class: "toelichting" }, "Wijzigingen worden vanzelf bewaard."),
+      hint,
     ),
     formulier,
     el(
@@ -54,7 +62,7 @@ function moneybirdBlok(): HTMLElement {
     el(
       "p",
       { class: "toelichting" },
-      "Je klanten, verstuurde facturen en kosten komen dan hierin. Een jaar dat hier al facturen of kosten heeft, wordt niet overgenomen.",
+      "Je klanten, verstuurde facturen en kosten vanaf 2020 komen dan hierin. Vul eerst je eigen gegevens hierboven in: die komen op de pdf van de overgenomen facturen. Een jaar dat hier al facturen of kosten heeft, wordt niet overgenomen.",
     ),
     el(
       "p",
@@ -64,6 +72,13 @@ function moneybirdBlok(): HTMLElement {
         try {
           const voorbeeld = await api.moneybirdKiezen();
           if (voorbeeld === null) {
+            return;
+          }
+          if (voorbeeld.jaren.length === 0) {
+            await meld("Niets over te nemen uit Moneybird", [
+              "Geen van de gekozen jaren kan worden overgenomen.",
+              ...voorbeeld.afgewezen.map(afwijzingTekst),
+            ]);
             return;
           }
           const zeker = await bevestig(
@@ -86,11 +101,27 @@ function moneybirdBlok(): HTMLElement {
 }
 
 function voorbeeldTeksten(voorbeeld: Voorbeeld): string[] {
+  const niet =
+    voorbeeld.afgewezen.length === 0
+      ? []
+      : ["Kan niet worden overgenomen:", ...voorbeeld.afgewezen.map(afwijzingTekst)];
   return [
+    "Kan worden overgenomen:",
     ...voorbeeld.jaren.map(jaarTekst),
     `${aantal(voorbeeld.nieuwe_klanten, "nieuwe klant", "nieuwe klanten")}.`,
+    ...niet,
     "Eerst wordt een kopie van je gegevens gemaakt.",
   ];
+}
+
+/** Most reasons shown per file; the rest is counted. */
+const MAX_REDENEN = 3;
+
+function afwijzingTekst(afgewezen: Afgewezen): string {
+  const getoond = afgewezen.redenen.slice(0, MAX_REDENEN).join(" ");
+  const rest = afgewezen.redenen.length - MAX_REDENEN;
+  const meer = rest > 0 ? ` En nog ${aantal(rest, "probleem", "problemen")}.` : "";
+  return `${afgewezen.jaar ?? afgewezen.bestand}: ${getoond}${meer}`;
 }
 
 function jaarTekst(jaar: JaarVoorbeeld): string {
@@ -120,19 +151,19 @@ function overBlok(versie: string): HTMLElement {
     el(
       "p",
       {},
-      knop("Broncode op GitHub", "link", async () => {
-        try {
-          await api.openBroncode();
-        } catch (fout) {
-          await toonFout("Broncode niet geopend", fout);
-        }
-      }),
+      paginaLink("Broncode op GitHub", "broncode"),
     ),
   );
 }
 
-/** The settings form; `bewaren` resolves once every change so far is saved. */
-function gegevensFormulier(invoer: InstellingenInvoer): {
+/**
+ * The settings form; `bewaren` resolves once every change so far is saved. `hint`
+ * says when a change was saved.
+ */
+function gegevensFormulier(
+  invoer: InstellingenInvoer,
+  hint: HTMLElement,
+): {
   formulier: HTMLFormElement;
   bewaren: () => Promise<void>;
 } {
@@ -201,7 +232,9 @@ function gegevensFormulier(invoer: InstellingenInvoer): {
           invoerveld.value = bewaard;
         }
         zetVeldfout(invoerveld, null);
+        hint.textContent = "Bijgewerkt";
       } catch (fout) {
+        hint.textContent = "";
         if (isFoutData(fout) && fout.soort === "validatie") {
           zetVeldfout(invoerveld, fout.velden[0]?.melding ?? fout.melding);
         } else {

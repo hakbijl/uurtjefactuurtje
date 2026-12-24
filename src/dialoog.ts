@@ -1,7 +1,7 @@
 // Modal dialogs built on <dialog>; never window.confirm or alert.
 
 import { foutMelding } from "./api";
-import { el, nieuwId } from "./dom";
+import { type Kind, el, nieuwId } from "./dom";
 
 interface Keuze {
   tekst: string;
@@ -19,8 +19,10 @@ function kies(titel: string, inhoud: Node[], keuzes: Keuze[]): Promise<string | 
       dialoog.remove();
       resolve(waarde);
     };
-    const knoppen = keuzes.map((keuze) => {
+    const knoppen = keuzes.map((keuze, index) => {
       const element = el("button", { type: "button", class: keuze.klasse }, keuze.tekst);
+      // The first choice gets focus, also when the text above holds a link.
+      element.autofocus = index === 0;
       element.addEventListener("click", () => sluit(keuze.waarde));
       return element;
     });
@@ -37,7 +39,7 @@ function kies(titel: string, inhoud: Node[], keuzes: Keuze[]): Promise<string | 
 /** Asks for confirmation. The cancel button has focus, so Enter does not confirm by accident. */
 export async function bevestig(
   titel: string,
-  teksten: string[],
+  teksten: Kind[],
   jaTekst: string,
 ): Promise<boolean> {
   const keuze = await kies(
@@ -51,13 +53,17 @@ export async function bevestig(
   return keuze === "ja";
 }
 
-export async function meld(titel: string, tekst: string): Promise<void> {
-  await kies(titel, [el("p", {}, tekst)], [{ tekst: "OK", klasse: "primair", waarde: "ok" }]);
+export async function meld(titel: string, teksten: string[]): Promise<void> {
+  await kies(
+    titel,
+    teksten.map((tekst) => el("p", {}, tekst)),
+    [{ tekst: "OK", klasse: "primair", waarde: "ok" }],
+  );
 }
 
 /** Shows an error; `titel` says what did not happen, e.g. "Instellingen niet opgeslagen". */
 export function toonFout(titel: string, fout: unknown): Promise<void> {
-  return meld(titel, foutMelding(fout));
+  return meld(titel, [foutMelding(fout)]);
 }
 
 /**

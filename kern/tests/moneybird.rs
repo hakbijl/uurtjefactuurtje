@@ -6,10 +6,10 @@ mod common;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use common::{database, definitief, klant};
-use kern::moneybird::{self, Overgenomen};
+use common::{database, definitief, klant, pdf_tekst};
+use kern::moneybird::{self, Overgenomen, Voorbeeld};
 use kern::weergave::{self, Filter};
-use kern::{Connection, Fout, klanten, kosten, omzet, pdf};
+use kern::{Connection, Fout, db, klanten, kosten, omzet, pdf};
 
 const FACTUURKOLOMMEN: &[&str] = &[
     "id",
@@ -447,10 +447,20 @@ fn export_2024() -> Export {
     export
 }
 
-fn neem_over(conn: &mut Connection, map: &Path, paden: &[PathBuf]) -> Result<Overgenomen, Fout> {
-    let exports = moneybird::lees(paden)?;
-    moneybird::voorbeeld(conn, &exports)?;
-    moneybird::neem_over(conn, &map.join("kopieen"), &exports)
+/// Previews the chosen files, then takes over what the preview allows.
+fn neem_over(conn: &mut Connection, map: &Path, paden: &[PathBuf]) -> (Voorbeeld, Overgenomen) {
+    let (voorbeeld, exports) = moneybird::voorbeeld(conn, moneybird::lees(paden)).unwrap();
+    let uitkomst = moneybird::neem_over(conn, &map.join("kopieen"), &exports).unwrap();
+    (voorbeeld, uitkomst)
+}
+
+/// Each file set apart, as "file: reason | reason".
+fn afgewezen(voorbeeld: &Voorbeeld) -> Vec<String> {
+    voorbeeld
+        .afgewezen
+        .iter()
+        .map(|a| format!("{}: {}", a.bestand, a.redenen.join(" | ")))
+        .collect()
 }
 
 fn problemen(fout: Fout) -> String {
@@ -460,14 +470,30 @@ fn problemen(fout: Fout) -> String {
     }
 }
 
+fn zet(rij: &mut [String], kolommen: &[&str], kolom: &str, waarde: &str) {
+    let index = kolommen.iter().position(|k| *k == kolom).unwrap();
+    rij[index] = waarde.to_string();
+}
+
+fn nummers(conn: &Connection) -> Vec<String> {
+    let mut nummers: Vec<_> = weergave::lijst(conn, Filter::Alle)
+        .unwrap()
+        .into_iter()
+        .filter_map(|f| f.nummer)
+        .collect();
+    nummers.sort();
+    nummers
+}
+
 #[test]
 fn neemt_klanten_facturen_en_kosten_over() {
     let map = tempfile::tempdir().unwrap();
     let pad = export_2025().schrijf(map.path(), "bedrijf_2025.zip");
     let mut conn = database();
 
-    let exports = moneybird::lees(std::slice::from_ref(&pad)).unwrap();
-    let voorbeeld = moneybird::voorbeeld(&conn, &exports).unwrap();
+    let (voorbeeld, exports) =
+        moneybird::voorbeeld(&conn, moneybird::lees(std::slice::from_ref(&pad))).unwrap();
+    assert!(voorbeeld.afgewezen.is_empty());
     assert_eq!(
         voorbeeld.nieuwe_klanten, 2,
         "the supplier without invoice stays out"
@@ -501,16 +527,21 @@ fn neemt_klanten_facturen_en_kosten_over() {
         .unwrap();
     assert_eq!(betaald.status_tekst, "Betaald op 12-02-2025");
     let factuur = weergave::haal(&conn, betaald.id).unwrap();
-    assert!(factuur.overgenomen);
     assert_eq!(factuur.factuurdatum, "30-01-2025");
     assert_eq!(factuur.vervaldatum, "13-02-2025");
     assert_eq!(factuur.totaal, "€ 280,00");
     assert_eq!(factuur.regels[1].omschrijving, "Bladmuziek extra boek");
     assert_eq!(factuur.klant.unwrap().adres, "Kerkstraat 5");
-    assert!(matches!(
-        pdf::maak(&conn, betaald.id),
-        Err(Fout::UitMoneybird)
-    ));
+    let tekst = pdf_tekst(&pdf::maak(&conn, betaald.id).unwrap());
+    for verwacht in [
+        "2025-0001",
+        "Koor De Lijster",
+        "Muziekles Jansen",
+        "€ 280,00",
+    ] {
+        assert!(tekst.contains(verwacht), "{verwacht} missing in: {tekst}");
+    }
+    assert!(!tekst.contains("CONCEPT"), "{tekst}");
 
     let korting = lijst
         .iter()
@@ -585,7 +616,9 @@ fn neemt_meerdere_jaren_tegelijk_over_met_klanten_een_keer() {
     let mut conn = database();
     let eigen = klant(&conn, "koor de lijster");
 
-    let uitkomst = neem_over(&mut conn, map.path(), &paden).unwrap();
+    let (voorbeeld, uitkomst) = neem_over(&mut conn, map.path(), &paden);
+    let jaren: Vec<_> = voorbeeld.jaren.iter().map(|j| j.jaar).collect();
+    assert_eq!(jaren, [2024, 2025], "sorted by year");
     assert_eq!(
         uitkomst.klanten, 1,
         "the existing client with the same name is reused"
@@ -605,70 +638,253 @@ fn neemt_meerdere_jaren_tegelijk_over_met_klanten_een_keer() {
 }
 
 #[test]
-fn weigert_een_jaar_dat_al_facturen_of_kosten_heeft() {
+fn slaat_een_jaar_over_dat_al_facturen_of_kosten_heeft() {
     let map = tempfile::tempdir().unwrap();
     let pad = export_2025().schrijf(map.path(), "bedrijf_2025.zip");
     let mut conn = database();
-    neem_over(&mut conn, map.path(), std::slice::from_ref(&pad)).unwrap();
+    neem_over(&mut conn, map.path(), std::slice::from_ref(&pad));
 
-    let tweede =
-        problemen(neem_over(&mut conn, map.path(), std::slice::from_ref(&pad)).unwrap_err());
+    let (voorbeeld, exports) =
+        moneybird::voorbeeld(&conn, moneybird::lees(std::slice::from_ref(&pad))).unwrap();
+    assert!(exports.is_empty());
+    assert!(voorbeeld.jaren.is_empty());
+    let reden = afgewezen(&voorbeeld).join("\n");
     assert!(
-        tweede.contains("In 2025 staan al verstuurde facturen"),
-        "{tweede}"
+        reden.contains("In 2025 staan al verstuurde facturen"),
+        "{reden}"
     );
-    assert!(tweede.contains("In 2025 staan al kosten"), "{tweede}");
-    assert_eq!(weergave::lijst(&conn, Filter::Alle).unwrap().len(), 2);
+    assert!(reden.contains("In 2025 staan al kosten"), "{reden}");
 
+    // A year that fills up between the preview and taking over is still refused.
     let mut eigen = database();
+    let (_, exports) = moneybird::voorbeeld(&eigen, moneybird::lees(&[pad])).unwrap();
     let klant_id = klant(&eigen, "Koor De Lijster");
     definitief(&mut eigen, klant_id, "05-01-2025", &[("Les", "1", "40")]);
-    let fout = problemen(neem_over(&mut eigen, map.path(), &[pad]).unwrap_err());
+    let fout = problemen(
+        moneybird::neem_over(&mut eigen, &map.path().join("kopieen"), &exports).unwrap_err(),
+    );
     assert!(
         fout.contains("In 2025 staan al verstuurde facturen"),
         "{fout}"
     );
+    assert_eq!(weergave::lijst(&eigen, Filter::Alle).unwrap().len(), 1);
 }
 
 #[test]
-fn weigert_btw_en_neemt_dan_niets_over() {
+fn slaat_een_jaar_met_btw_over_en_neemt_de_andere_over() {
     let map = tempfile::tempdir().unwrap();
     let mut export = export_2025();
     export.facturen[1][14] = "58.8".to_string();
+    export.regels[3][20] = "31.5".to_string();
     let paden = [
         export.schrijf(map.path(), "bedrijf_2025.zip"),
         export_2024().schrijf(map.path(), "bedrijf_2024.zip"),
     ];
     let mut conn = database();
-    let fout = problemen(neem_over(&mut conn, map.path(), &paden).unwrap_err());
-    assert!(
-        fout.contains("bedrijf_2025.zip: Op factuur 2025-0001 staat btw."),
-        "{fout}"
+    let (voorbeeld, uitkomst) = neem_over(&mut conn, map.path(), &paden);
+    assert_eq!(
+        afgewezen(&voorbeeld),
+        [
+            "bedrijf_2025.zip: Op factuur 2025-0001, 2025-0002 staat btw, en dit programma kent \
+          geen btw."
+        ],
+        "one message for all invoices with btw, none about their amounts"
     );
-    assert!(weergave::lijst(&conn, Filter::Alle).unwrap().is_empty());
-    assert!(klanten::lijst(&conn).unwrap().is_empty());
+    assert_eq!(uitkomst.facturen, 1);
+    assert_eq!(nummers(&conn), ["2024-0007"]);
+    assert!(kosten::overzicht(&conn, 2025).unwrap().kosten.is_empty());
 }
 
 #[test]
-fn weigert_wat_niet_klopt_met_de_reden() {
+fn zegt_per_bestand_waarom_het_niet_kan() {
     let map = tempfile::tempdir().unwrap();
     let mut export = export_2025();
     export.regels[1][19] = "250".to_string();
     let fout_regel = export.schrijf(map.path(), "regel_2025.zip");
-    let tweemaal = export_2025().schrijf(map.path(), "ander_2025.zip");
     let geen_jaar = export_2025().schrijf(map.path(), "bedrijf.zip");
+    let te_oud = export_2025().schrijf(map.path(), "bedrijf_2019.zip");
+    let geen_zip = map.path().join("tekst_2023.zip");
+    std::fs::write(&geen_zip, "geen zip").unwrap();
 
-    let fout = problemen(moneybird::lees(&[fout_regel]).unwrap_err());
+    let keuze = moneybird::lees(&[fout_regel, geen_jaar, te_oud, geen_zip]);
+    assert!(keuze.exports.is_empty());
+    let redenen: Vec<_> = keuze
+        .afgewezen
+        .iter()
+        .map(|a| (a.jaar, a.bestand.as_str(), a.redenen.join(" | ")))
+        .collect();
+    assert_eq!(
+        redenen,
+        [
+            (
+                None,
+                "bedrijf.zip",
+                "De naam eindigt niet op een jaartal, zoals bij een jaarexport van Moneybird \
+                 (..._2025.zip)."
+                    .to_string()
+            ),
+            (
+                Some(2019),
+                "bedrijf_2019.zip",
+                "Jaren vóór 2020 worden niet overgenomen: de kleineondernemersregeling (KOR) \
+                 zonder btw bestaat pas sinds 2020."
+                    .to_string()
+            ),
+            (
+                Some(2023),
+                "tekst_2023.zip",
+                "Dit is geen zip-bestand.".to_string()
+            ),
+            (
+                Some(2025),
+                "regel_2025.zip",
+                "Op regel 1 van factuur 2025-0001 is 3 × € 85,00 niet € 250,00.".to_string()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn slaat_een_jaar_over_dat_twee_keer_is_gekozen() {
+    let map = tempfile::tempdir().unwrap();
+    let keuze = moneybird::lees(&[
+        export_2025().schrijf(map.path(), "a_2025.zip"),
+        export_2024().schrijf(map.path(), "bedrijf_2024.zip"),
+        export_2025().schrijf(map.path(), "b_2025.zip"),
+    ]);
+    let jaren: Vec<_> = keuze.exports.iter().map(|e| e.jaar).collect();
+    assert_eq!(jaren, [2024]);
+    let redenen: Vec<_> = keuze
+        .afgewezen
+        .iter()
+        .map(|a| (a.bestand.as_str(), a.redenen.join(" | ")))
+        .collect();
+    let reden = "Je koos meer dan één bestand van 2025. Kies elk jaar één keer.".to_string();
+    assert_eq!(
+        redenen,
+        [("a_2025.zip", reden.clone()), ("b_2025.zip", reden)]
+    );
+}
+
+#[test]
+fn neemt_korte_nummers_en_prijzen_onder_de_cent_over() {
+    let map = tempfile::tempdir().unwrap();
+    let mut export = export_2025();
+    export.facturen[1][1] = "2025-01".to_string();
+    export.facturen[2][1] = "2025-02".to_string();
+    let mut boek = factuur("504", "2025-03", "45700", "1", "54.75");
+    zet(&mut boek, FACTUURKOLOMMEN, "contact", "Koor De Lijster");
+    export.facturen.push(boek);
+    export
+        .regels
+        .push(regel("504", "2", "Lesboek", "27.375", "54.75"));
+    let pad = export.schrijf(map.path(), "bedrijf_2025.zip");
+    let mut conn = database();
+
+    let (voorbeeld, _) = neem_over(&mut conn, map.path(), &[pad]);
     assert!(
-        fout.contains(
-            "regel_2025.zip: Op regel 1 van factuur 2025-0001 is 3 × € 85,00 niet € 250,00."
-        ),
-        "{fout}"
+        voorbeeld.afgewezen.is_empty(),
+        "{:?}",
+        afgewezen(&voorbeeld)
     );
+    assert_eq!(
+        nummers(&conn),
+        ["2025-01", "2025-02", "2025-03"],
+        "numbers stay as sent"
+    );
+    let boek = weergave::lijst(&conn, Filter::Alle)
+        .unwrap()
+        .into_iter()
+        .find(|f| f.nummer.as_deref() == Some("2025-03"))
+        .unwrap();
+    let boek = weergave::haal(&conn, boek.id).unwrap();
+    let regel = &boek.regels[0];
+    assert_eq!(
+        (regel.stukprijs.as_str(), regel.regeltotaal.as_str()),
+        ("€ 27,38", "€ 54,75"),
+        "the total is Moneybird's, the price is rounded to cents"
+    );
+    assert_eq!(boek.totaal, "€ 54,75");
+
+    let koor = klanten::lijst(&conn)
+        .unwrap()
+        .into_iter()
+        .find(|k| k.naam == "Koor De Lijster")
+        .unwrap();
+    let (_, nummer) = definitief(&mut conn, koor.id, "28-12-2025", &[("Les", "1", "40")]);
+    assert_eq!(nummer, "2025-0004");
+}
+
+#[test]
+fn neemt_een_verwijderd_contact_over_van_de_factuur() {
+    let map = tempfile::tempdir().unwrap();
+    let mut export = export_2025();
+    let korting = &mut export.facturen[2];
+    for (kolom, waarde) in [
+        ("klantnummer", "8"),
+        ("Adres", "Dorpsweg 1"),
+        ("Postcode", "4321 ZX"),
+        ("Plaats", "Zwolle"),
+    ] {
+        zet(korting, FACTUURKOLOMMEN, kolom, waarde);
+    }
+    let pad = export.schrijf(map.path(), "bedrijf_2025.zip");
+    let mut zonder_naam = export_2024();
+    zet(
+        &mut zonder_naam.facturen[1],
+        FACTUURKOLOMMEN,
+        "klantnummer",
+        "9",
+    );
+    zet(&mut zonder_naam.facturen[1], FACTUURKOLOMMEN, "contact", "");
+    let pad_2024 = zonder_naam.schrijf(map.path(), "bedrijf_2024.zip");
+    let mut conn = database();
+
+    let (voorbeeld, uitkomst) = neem_over(&mut conn, map.path(), &[pad, pad_2024]);
+    assert_eq!(
+        afgewezen(&voorbeeld),
+        [
+            "bedrijf_2024.zip: Factuur 2024-0007 heeft geen klant: klantnummer 9 staat niet bij \
+          de contacten."
+        ]
+    );
+    assert_eq!(uitkomst.facturen, 2);
+    let klanten = klanten::lijst(&conn).unwrap();
+    let anna: Vec<_> = klanten
+        .iter()
+        .map(|k| {
+            (
+                k.naam.as_str(),
+                k.adres.as_str(),
+                k.postcode.as_str(),
+                k.plaats.as_str(),
+                k.gearchiveerd,
+            )
+        })
+        .filter(|k| k.0 == "Anna Bakker")
+        .collect();
+    assert_eq!(
+        anna,
+        [("Anna Bakker", "Dorpsweg 1", "4321 ZX", "Zwolle", false)],
+        "name and address come from the invoice"
+    );
+}
+
+#[test]
+fn vraagt_eerst_de_eigen_gegevens() {
+    let map = tempfile::tempdir().unwrap();
+    let pad = export_2025().schrijf(map.path(), "bedrijf_2025.zip");
+    let mut conn = db::open_in_geheugen().unwrap();
+
     let fout = problemen(
-        moneybird::lees(&[tweemaal, export_2025().schrijf(map.path(), "x_2025.zip")]).unwrap_err(),
+        moneybird::voorbeeld(&conn, moneybird::lees(std::slice::from_ref(&pad))).unwrap_err(),
     );
-    assert!(fout.contains("zijn allebei van 2025"), "{fout}");
-    let fout = problemen(moneybird::lees(&[geen_jaar]).unwrap_err());
-    assert!(fout.contains("eindigt niet op een jaartal"), "{fout}");
+    assert!(fout.starts_with("Vul eerst je eigen gegevens in"), "{fout}");
+    let exports = moneybird::lees(&[pad]).exports;
+    let fout = problemen(
+        moneybird::neem_over(&mut conn, &map.path().join("kopieen"), &exports).unwrap_err(),
+    );
+    assert!(fout.starts_with("Vul eerst je eigen gegevens in"), "{fout}");
+    assert!(weergave::lijst(&conn, Filter::Alle).unwrap().is_empty());
+    assert!(klanten::lijst(&conn).unwrap().is_empty());
 }

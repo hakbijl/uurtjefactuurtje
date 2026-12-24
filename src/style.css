@@ -223,6 +223,10 @@ button.klein {
   font-size: 0.9rem;
 }
 
+a {
+  color: var(--accent);
+}
+
 button.link,
 button.link:active:not(:disabled) {
   border: 0;
@@ -392,6 +396,14 @@ th {
   font-weight: 600;
 }
 
+/* A row header, e.g. the year in Resultaat, reads as normal table text. */
+tbody th {
+  font-size: inherit;
+  color: var(--tekst);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 .bedrag,
 .getal {
   text-align: right;
@@ -409,6 +421,21 @@ tr.klikbaar {
 
 tr.klikbaar:hover {
   background: var(--vlak-zacht);
+}
+
+/* One line of a multi-line cell, such as an address. */
+td .regel {
+  display: block;
+}
+
+/* Name and first address line line up when cells have several lines. */
+table.klanten td {
+  vertical-align: top;
+}
+
+td .zacht {
+  color: var(--zacht);
+  font-size: 0.9rem;
 }
 
 td.leeg {
@@ -451,6 +478,10 @@ td.status.concept {
 }
 
 .omzetbedrag,
+.jaarkop {
+  margin: 0;
+}
+
 .jaarbedrag {
   font-size: 1.35rem;
   font-weight: 600;
@@ -483,6 +514,38 @@ button.filter[aria-pressed="true"] {
 /* Invoice editor and view */
 .factuur .naast {
   margin-bottom: 1rem;
+}
+
+/* Date input with its calendar button; the native picker anchors under the button. */
+.datuminvoer {
+  position: relative;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.datuminvoer input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+button.kalender {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.55rem;
+  min-width: 2rem;
+}
+
+.datuminvoer input[type="date"] {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .datums {

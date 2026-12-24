@@ -18,7 +18,7 @@ use chrono::{Datelike, NaiveDate};
 use zip::ZipArchive;
 
 use super::blad::{self, Blad, Tabel};
-use crate::{Fout, datum, geld};
+use crate::{datum, geld};
 
 /// The parts of one yearly export this program takes over.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,28 +83,43 @@ const MAX_BLAD_BYTES: u64 = 50 * 1024 * 1024;
 /// Moneybird invoices that were never sent.
 const NIET_VERSTUURD: &[&str] = &["draft", "scheduled"];
 
-/// Reads the export at `pad`. Every problem found is reported, each starting with the
-/// file name, so the user sees them all at once.
-pub fn lees(pad: &Path) -> Result<Jaarexport, Fout> {
-    let bestand = pad
-        .file_name()
+/// The first year taken over. The kleineondernemersregeling this program is made for
+/// (exempt from btw, revenue limit) exists since 1 January 2020; before that, invoices
+/// carried btw.
+pub const EERSTE_JAAR: i32 = 2020;
+
+/// Moneybird allows unit prices with more decimals than cents, such as € 27,375.
+const PRIJSDECIMALEN: usize = 4;
+
+/// The file name of `pad`, used in messages.
+pub fn bestandsnaam(pad: &Path) -> String {
+    pad.file_name()
         .map(|naam| naam.to_string_lossy().into_owned())
-        .unwrap_or_else(|| pad.display().to_string());
-    let metnaam = |melding: String| format!("{bestand}: {melding}");
+        .unwrap_or_else(|| pad.display().to_string())
+}
+
+/// Reads the export at `pad`. Fails with every problem found, so the user sees them
+/// all at once.
+pub fn lees(pad: &Path) -> Result<Jaarexport, Vec<String>> {
+    let bestand = bestandsnaam(pad);
     let jaar = jaar_uit_naam(&bestand).ok_or_else(|| {
-        Fout::Moneybird(vec![metnaam(
+        vec![
             "De naam eindigt niet op een jaartal, zoals bij een jaarexport van Moneybird \
              (..._2025.zip)."
                 .to_string(),
-        )])
+        ]
     })?;
-    let bestandsfout = |bron| Fout::Bestand {
-        pad: pad.to_path_buf(),
-        bron,
-    };
-    let mut zip = ZipArchive::new(File::open(pad).map_err(bestandsfout)?)
-        .map_err(|_| Fout::Moneybird(vec![metnaam("Dit is geen zip-bestand.".to_string())]))?;
-    let mut lees_blad = |map: &str| lees_blad(&mut zip, map).map_err(&metnaam);
+    if jaar < EERSTE_JAAR {
+        return Err(vec![format!(
+            "Jaren vóór {EERSTE_JAAR} worden niet overgenomen: de kleineondernemersregeling \
+             (KOR) zonder btw bestaat pas sinds {EERSTE_JAAR}."
+        )]);
+    }
+    let bestand_open = File::open(pad)
+        .map_err(|fout| vec![format!("Het bestand kan niet worden geopend ({fout}).")])?;
+    let mut zip =
+        ZipArchive::new(bestand_open).map_err(|_| vec!["Dit is geen zip-bestand.".to_string()])?;
+    let mut lees_blad = |map: &str| lees_blad(&mut zip, map);
     let bladen = (|| {
         Ok::<_, String>((
             lees_blad("sales_invoices")?,
@@ -115,41 +130,56 @@ pub fn lees(pad: &Path) -> Result<Jaarexport, Fout> {
         ))
     })();
     let (facturenblad, regelblad, contactenblad, resultatenblad, grootboekblad) =
-        bladen.map_err(|melding| Fout::Moneybird(vec![melding]))?;
+        bladen.map_err(|melding| vec![melding])?;
 
-    let mut problemen = Vec::new();
     let contacten = lees_contacten(&contactenblad).map_err(|m| vec![m]);
     let facturen = lees_facturen(&facturenblad, &regelblad, jaar);
     let kosten = lees_kosten(&resultatenblad, &grootboekblad).map_err(|m| vec![m]);
     let (contacten, facturen, kosten) = match (contacten, facturen, kosten) {
         (Ok(c), Ok(f), Ok(k)) => (c, f, k),
         (c, f, k) => {
-            for fout in [c.err(), f.err(), k.err()].into_iter().flatten() {
-                problemen.extend(fout);
-            }
-            return Err(Fout::Moneybird(
-                problemen.into_iter().map(metnaam).collect(),
-            ));
+            return Err([c.err(), f.err(), k.err()]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .collect());
         }
     };
 
+    let mut problemen = Vec::new();
     let mut klanten = Vec::new();
     let mut gezien = HashSet::new();
     let mut gekoppeld = Vec::with_capacity(facturen.len());
     for (klantnummer, mut factuur) in facturen {
-        let Some(contact) = contacten.get(&klantnummer) else {
-            problemen.push(metnaam(format!(
-                "Klantnummer {klantnummer} van factuur {} staat niet bij de contacten.",
-                factuur.nummer
-            )));
-            continue;
+        // A contact deleted in Moneybird is missing from the export; the invoice still
+        // has the name and address it was sent to.
+        let contact = match contacten.get(&klantnummer) {
+            Some(contact) => contact.clone(),
+            None if factuur.klant_naam.is_empty() => {
+                problemen.push(format!(
+                    "Factuur {} heeft geen klant: klantnummer {klantnummer} staat niet bij \
+                     de contacten.",
+                    factuur.nummer
+                ));
+                continue;
+            }
+            None => Klant {
+                moneybird_id: format!("klantnummer {klantnummer}"),
+                naam: factuur.klant_naam.clone(),
+                tav: String::new(),
+                adres: factuur.klant_adres.clone(),
+                postcode: factuur.klant_postcode.clone(),
+                plaats: factuur.klant_plaats.clone(),
+                email: String::new(),
+                gearchiveerd: false,
+            },
         };
         factuur.klant = contact.moneybird_id.clone();
         if factuur.klant_naam.is_empty() {
             factuur.klant_naam = contact.naam.clone();
         }
         if gezien.insert(contact.moneybird_id.clone()) {
-            let mut klant = contact.clone();
+            let mut klant = contact;
             if klant.naam.is_empty() {
                 klant.naam = factuur.klant_naam.clone();
             }
@@ -158,7 +188,7 @@ pub fn lees(pad: &Path) -> Result<Jaarexport, Fout> {
         gekoppeld.push(factuur);
     }
     if !problemen.is_empty() {
-        return Err(Fout::Moneybird(problemen));
+        return Err(problemen);
     }
     Ok(Jaarexport {
         jaar,
@@ -170,7 +200,7 @@ pub fn lees(pad: &Path) -> Result<Jaarexport, Fout> {
 }
 
 /// The year at the end of a file name such as "naam_2025.zip".
-fn jaar_uit_naam(bestand: &str) -> Option<i32> {
+pub fn jaar_uit_naam(bestand: &str) -> Option<i32> {
     let zonder = bestand
         .strip_suffix(".zip")
         .or_else(|| bestand.strip_suffix(".ZIP"))?;
@@ -321,6 +351,16 @@ fn lees_facturen(
             continue;
         }
         let nummer = rij.tekst("factuurnummer");
+        let regels = regels_per_factuur
+            .get(&rij.tekst("id"))
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        // An invoice with btw is reported for that alone: without btw, its other
+        // amounts do not add up anyway.
+        if !is_nul(rij.cel("btw")) || regels.iter().any(|regel| !is_nul(regel.cel("btw"))) {
+            met_btw.push(nummer);
+            continue;
+        }
         let mut fouten = Vec::new();
         let datumveld = |kolom: &str, fouten: &mut Vec<String>| {
             blad::datum(rij.cel(kolom)).unwrap_or_else(|()| {
@@ -353,21 +393,15 @@ fn lees_facturen(
         if facturentabel.heeft("valuta") && !matches!(rij.tekst("valuta").as_str(), "" | "EUR") {
             fouten.push(format!("Factuur {nummer} is niet in euro."));
         }
-        if !is_nul(rij.cel("btw")) {
-            met_btw.push(nummer.clone());
-        }
         let met_korting = !is_nul(rij.cel("totale korting"));
         let totaal = bedrag(
             rij.cel("totaalprijs inclusief btw"),
+            2,
             &nummer,
             "het totaal",
             &mut fouten,
         );
-        let regels = regels_per_factuur
-            .get(&rij.tekst("id"))
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let regels = lees_regels(regels, &nummer, met_korting, &mut met_btw, &mut fouten);
+        let regels = lees_regels(regels, &nummer, met_korting, &mut fouten);
         let som = geld::som(regels.iter().map(|r| r.regeltotaal_centen)).ok();
         if let (Some(totaal), Some(som)) = (totaal, som)
             && fouten.is_empty()
@@ -401,10 +435,9 @@ fn lees_facturen(
             },
         ));
     }
-    met_btw.dedup();
     if !met_btw.is_empty() {
         problemen.push(format!(
-            "Op factuur {} staat btw. Dit programma kent geen btw; neem dit jaar niet over.",
+            "Op factuur {} staat btw, en dit programma kent geen btw.",
             met_btw.join(", ")
         ));
     }
@@ -422,7 +455,6 @@ fn lees_regels(
     rijen: &[blad::Rij<'_>],
     nummer: &str,
     met_korting: bool,
-    met_btw: &mut Vec<String>,
     fouten: &mut Vec<String>,
 ) -> Vec<Regel> {
     if rijen.is_empty() {
@@ -433,15 +465,13 @@ fn lees_regels(
     let mut korting = 0_i64;
     for (index, rij) in rijen.iter().enumerate() {
         let waar = format!("regel {} van factuur {nummer}", index + 1);
-        if !is_nul(rij.cel("btw")) && !met_btw.iter().any(|n| n == nummer) {
-            met_btw.push(nummer.to_string());
-        }
         let aantal = blad::decimaal(rij.cel("aantal (decimaal)"), 3)
             .ok()
             .flatten();
-        let prijs = bedrag(rij.cel("prijs"), &waar, "de prijs", fouten);
+        let prijs = bedrag(rij.cel("prijs"), PRIJSDECIMALEN, &waar, "de prijs", fouten);
         let moneybird_totaal = bedrag(
             rij.cel("totaalprijs exclusief btw"),
+            2,
             &waar,
             "het totaal",
             fouten,
@@ -455,7 +485,13 @@ fn lees_regels(
         let (Some(prijs), Some(moneybird_totaal)) = (prijs, moneybird_totaal) else {
             continue;
         };
-        let Ok(regeltotaal) = geld::regeltotaal(aantal, prijs) else {
+        // The price has PRIJSDECIMALEN decimals; the line keeps it rounded to cents.
+        let schaal = 10_i128.pow(PRIJSDECIMALEN as u32 - 2);
+        let product = i128::from(aantal) * i128::from(prijs);
+        let (Some(regeltotaal), Some(prijs)) = (
+            afgerond(product, 1_000 * schaal),
+            afgerond(i128::from(prijs), schaal),
+        ) else {
             fouten.push(format!("Het bedrag op {waar} is te groot."));
             continue;
         };
@@ -497,9 +533,26 @@ fn lees_regels(
     regels
 }
 
-/// An amount in cents; reports an empty or unreadable cell as a problem.
-fn bedrag(cel: &Data, waar: &str, wat: &str, fouten: &mut Vec<String>) -> Option<i64> {
-    match blad::decimaal(cel, 2) {
+/// `teller / noemer` rounded half away from zero, as `geld::regeltotaal` rounds;
+/// `None` when it does not fit.
+fn afgerond(teller: i128, noemer: i128) -> Option<i64> {
+    let mut uitkomst = teller / noemer;
+    if (teller % noemer).abs() * 2 >= noemer {
+        uitkomst += teller.signum();
+    }
+    i64::try_from(uitkomst).ok()
+}
+
+/// An amount in units of 10^-`decimalen` euro; reports an empty or unreadable cell as
+/// a problem.
+fn bedrag(
+    cel: &Data,
+    decimalen: usize,
+    waar: &str,
+    wat: &str,
+    fouten: &mut Vec<String>,
+) -> Option<i64> {
+    match blad::decimaal(cel, decimalen) {
         Ok(Some(centen)) => Some(centen),
         Ok(None) => {
             fouten.push(format!("Bij {waar} ontbreekt {wat}."));
@@ -507,7 +560,7 @@ fn bedrag(cel: &Data, waar: &str, wat: &str, fouten: &mut Vec<String>) -> Option
         }
         Err(()) => {
             fouten.push(format!(
-                "Bij {waar} is {wat} geen bedrag in centen: {}.",
+                "Bij {waar} is {wat} geen geldig bedrag: {}.",
                 blad::tekst(cel)
             ));
             None
@@ -520,10 +573,11 @@ fn is_nul(cel: &Data) -> bool {
     matches!(blad::decimaal(cel, 0), Ok(None) | Ok(Some(0)))
 }
 
-/// Whether `nummer` has the form "JJJJ-NNNN" (three or more digits) with year `jaar`.
+/// Whether `nummer` has the form "JJJJ-N", with year `jaar` and one or more digits:
+/// Moneybird numbers can be "2020-01" as well as "2025-0001".
 fn nummer_past(nummer: &str, jaar: i32) -> bool {
     nummer.split_once('-').is_some_and(|(j, n)| {
-        j == jaar.to_string() && n.len() >= 3 && n.bytes().all(|b| b.is_ascii_digit())
+        j == jaar.to_string() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
     })
 }
 
@@ -689,7 +743,8 @@ mod tests {
         assert!(nummer_past("2025-001", 2025));
         assert!(!nummer_past("2024-0001", 2025));
         assert!(!nummer_past("F2025-0001", 2025));
-        assert!(!nummer_past("2025-01", 2025));
+        assert!(nummer_past("2025-01", 2025));
+        assert!(!nummer_past("2025-", 2025));
     }
 
     #[test]
