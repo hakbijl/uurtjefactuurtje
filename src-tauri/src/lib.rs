@@ -35,6 +35,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::database_pad,
             commands::vandaag,
+            commands::datum_lezen,
+            commands::bedrag_lezen,
             commands::dit_jaar,
             commands::instellingen_lezen,
             commands::instelling_bewaren,
@@ -60,6 +62,7 @@ pub fn run() {
             commands::regel_suggesties,
             commands::kosten_overzicht,
             commands::kosten_jaren,
+            commands::resultaat_overzicht,
             commands::kost_toevoegen,
             commands::kost_wijzigen,
             commands::kost_verwijderen,
@@ -68,7 +71,7 @@ pub fn run() {
             commands::bon_bekijken,
             commands::bon_verwijderen,
             commands::app_versie,
-            commands::open_broncode,
+            commands::open_pagina,
             commands::moneybird_kiezen,
             commands::moneybird_overnemen,
         ])

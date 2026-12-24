@@ -4,6 +4,7 @@ import type { FactuurSamenvatting, Filter } from "../api";
 import { api } from "../api";
 import { el, knop } from "../dom";
 import type { Navigatie } from "../navigatie";
+import { paginaLink } from "../pagina";
 
 const FILTERS: { filter: Filter; tekst: string }[] = [
   { filter: "alle", tekst: "Alle" },
@@ -72,7 +73,9 @@ async function omzetBlok(
     el(
       "p",
       { class: "toelichting" },
-      "De grens is die van de kleineondernemersregeling (KOR). Blijf je eronder, dan reken je geen btw.",
+      "De grens is die van de ",
+      paginaLink("kleineondernemersregeling", "kor"),
+      " (KOR). Blijf je eronder, dan reken je geen btw.",
     ),
   );
   if (overzicht.waarschuwing) {
@@ -80,7 +83,9 @@ async function omzetBlok(
       el(
         "p",
         { class: "waarschuwing", role: "status" },
-        "Let op: je zit op 80% of meer van de grens. Kom je erboven, dan moet je je afmelden voor de KOR en btw rekenen. Dat kan dit programma niet.",
+        "Let op: je zit op 80% of meer van de grens. Kom je erboven, dan moet je je ",
+        paginaLink("afmelden voor de KOR", "kor_afmelden"),
+        " en btw rekenen. Dat kan dit programma niet.",
       ),
     );
   }

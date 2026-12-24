@@ -45,11 +45,7 @@ pub fn maak(conn: &Connection, id: i64) -> Result<Vec<u8>, Fout> {
 }
 
 /// Renders an invoice view as a pdf. A concept carries the word "CONCEPT" on every page.
-/// An invoice taken over from Moneybird has no pdf here: its pdf is in Moneybird.
 pub fn render(factuur: &FactuurWeergave) -> Result<Vec<u8>, Fout> {
-    if factuur.overgenomen {
-        return Err(Fout::UitMoneybird);
-    }
     let gegevens = serde_json::to_vec(factuur)
         .map_err(|fout| Fout::Intern(format!("factuurgegevens niet te coderen: {fout}")))?;
     let wereld = Wereld {

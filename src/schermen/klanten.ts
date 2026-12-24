@@ -1,4 +1,5 @@
-// Klanten: list, add, change, archive and delete (only when not on any invoice).
+// Klanten: list with full details, add, change, archive and delete (only when not on
+// any invoice).
 
 import type { Klant } from "../api";
 import { api } from "../api";
@@ -56,7 +57,7 @@ export async function toonKlanten(inhoud: HTMLElement): Promise<void> {
     ),
     el(
       "table",
-      { class: "lijst" },
+      { class: "lijst klanten" },
       el(
         "thead",
         {},
@@ -64,7 +65,7 @@ export async function toonKlanten(inhoud: HTMLElement): Promise<void> {
           "tr",
           {},
           el("th", { scope: "col" }, "Naam"),
-          el("th", { scope: "col" }, "Plaats"),
+          el("th", { scope: "col" }, "Adres"),
           el("th", { scope: "col" }, "E-mail"),
           el("th", { scope: "col" }, el("span", { class: "verborgen" }, "Acties")),
         ),
@@ -79,6 +80,16 @@ function klantRij(klant: Klant, opnieuw: () => Promise<void>): HTMLTableRowEleme
   if (klant.gearchiveerd) {
     naam.append(" ", el("span", { class: "label" }, "gearchiveerd"));
   }
+  if (klant.tav !== "") {
+    naam.append(el("span", { class: "regel zacht" }, `t.a.v. ${klant.tav}`));
+  }
+  const adres = el(
+    "td",
+    {},
+    ...[klant.adres, `${klant.postcode} ${klant.plaats}`.trim()]
+      .filter((regel) => regel !== "")
+      .map((regel) => el("span", { class: "regel" }, regel)),
+  );
   const acties = el(
     "td",
     { class: "acties" },
@@ -115,5 +126,5 @@ function klantRij(klant: Klant, opnieuw: () => Promise<void>): HTMLTableRowEleme
       }),
     );
   }
-  return el("tr", {}, naam, el("td", {}, klant.plaats), el("td", {}, klant.email), acties);
+  return el("tr", {}, naam, adres, el("td", {}, klant.email), acties);
 }

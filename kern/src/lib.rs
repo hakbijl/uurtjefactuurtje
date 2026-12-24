@@ -11,7 +11,9 @@ pub mod klanten;
 pub mod kosten;
 pub mod moneybird;
 pub mod omzet;
+pub mod pagina;
 pub mod pdf;
+pub mod resultaat;
 pub mod weergave;
 
 pub use fout::Fout;

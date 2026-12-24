@@ -7,11 +7,18 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
 use crate::fout::Veldfout;
+use crate::pagina::{Pagina, Verwijzing};
 use crate::{Fout, datum, geld, instellingen, klanten, omzet};
 
 /// Shown when making an invoice final would push annual turnover over the KOR threshold.
 pub const KOR_MELDING: &str = "Met deze factuur kom je boven de KOR-grens. Meld je direct af \
 voor de KOR. Over deze hele factuur moet je dan btw rekenen, en dat kan dit programma niet.";
+
+/// The part of `KOR_MELDING` that links to opting out of the KOR.
+const KOR_AFMELDEN: Verwijzing = Verwijzing {
+    tekst: "Meld je direct af voor de KOR",
+    pagina: Pagina::KorAfmelden,
+};
 
 /// Maximum number of line suggestions returned.
 const MAX_SUGGESTIES: usize = 10;
@@ -30,6 +37,8 @@ pub enum Waarschuwing {
 pub struct Melding {
     pub soort: Waarschuwing,
     pub tekst: String,
+    /// Part of `tekst` that links to a page with more information.
+    pub link: Option<Verwijzing>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -295,7 +304,7 @@ fn bereid_definitief_voor(conn: &Connection, id: i64) -> Result<Voorbereiding, F
     let regels = lees_regels(conn, id)?;
     let instellingen = instellingen::lees(conn)?;
 
-    let mut ontbrekend = instellingen::ontbrekend_voor_factuur(&instellingen);
+    let mut ontbrekend = Vec::new();
     match klant_id {
         Some(klant_id) => ontbrekend.extend(klanten::ontbrekend_voor_factuur(&klanten::haal(
             conn, klant_id,
@@ -323,8 +332,12 @@ fn bereid_definitief_voor(conn: &Connection, id: i64) -> Result<Voorbereiding, F
             ontbrekend.push(format!("{} op regel {}", delen.join(" en "), index + 1));
         }
     }
-    if !ontbrekend.is_empty() {
-        return Err(Fout::OntbrekendeGegevens(ontbrekend));
+    let ontbrekende_instellingen = instellingen::ontbrekend_voor_factuur(&instellingen);
+    if !ontbrekend.is_empty() || !ontbrekende_instellingen.is_empty() {
+        return Err(Fout::OntbrekendeGegevens {
+            factuur: ontbrekend,
+            instellingen: ontbrekende_instellingen,
+        });
     }
 
     let totaal = geld::som(regels.iter().filter_map(|r| r.regeltotaal_centen))?;
@@ -565,6 +578,7 @@ fn waarschuwingen(
                     datum::toon(factuurdatum),
                     datum::toon(laatste)
                 ),
+                link: None,
             });
         }
     }
@@ -574,6 +588,7 @@ fn waarschuwingen(
         meldingen.push(Melding {
             soort: Waarschuwing::KorGrens,
             tekst: KOR_MELDING.to_string(),
+            link: Some(KOR_AFMELDEN),
         });
     }
     Ok(meldingen)

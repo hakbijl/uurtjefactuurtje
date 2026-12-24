@@ -186,15 +186,12 @@ pub fn ontbrekend_voor_factuur(instellingen: &Instellingen) -> Vec<String> {
         (&instellingen.plaats, "je plaats"),
         (&instellingen.kvk, "je KVK-nummer"),
         (&instellingen.iban, "je IBAN"),
-        (
-            &instellingen.tenaamstelling,
-            "de tenaamstelling van je rekening",
-        ),
+        (&instellingen.tenaamstelling, "de naam bij je rekening"),
         (&instellingen.vrijstellingstekst, "de vrijstellingstekst"),
     ]
     .into_iter()
     .filter(|(waarde, _)| waarde.trim().is_empty())
-    .map(|(_, naam)| format!("{naam} (Instellingen)"))
+    .map(|(_, naam)| naam.to_string())
     .collect()
 }
 

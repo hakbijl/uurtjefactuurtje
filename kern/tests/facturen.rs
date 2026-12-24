@@ -13,14 +13,17 @@ fn ontbrekende_gegevens_blokkeren_definitief_maken() {
     let id = concept(&mut conn, klant_id, "10-03-2026", &[]);
     assert!(matches!(
         facturen::controleer_definitief(&conn, id),
-        Err(Fout::OntbrekendeGegevens(_))
+        Err(Fout::OntbrekendeGegevens { .. })
     ));
-    let Err(Fout::OntbrekendeGegevens(ontbrekend)) = facturen::maak_definitief(&mut conn, id, &[])
+    let Err(Fout::OntbrekendeGegevens {
+        factuur,
+        instellingen,
+    }) = facturen::maak_definitief(&mut conn, id, &[])
     else {
         panic!("expected missing details");
     };
-    assert!(ontbrekend.contains(&"je KVK-nummer (Instellingen)".to_string()));
-    assert!(ontbrekend.contains(&"minstens één factuurregel".to_string()));
+    assert!(instellingen.contains(&"je KVK-nummer".to_string()));
+    assert_eq!(factuur, ["minstens één factuurregel"]);
 }
 
 #[test]
@@ -148,11 +151,15 @@ fn onvolledig_concept_wordt_bewaard_maar_niet_definitief() {
         "10-03-2026"
     );
 
-    let Err(Fout::OntbrekendeGegevens(ontbrekend)) = facturen::controleer_definitief(&conn, id)
+    let Err(Fout::OntbrekendeGegevens {
+        factuur,
+        instellingen,
+    }) = facturen::controleer_definitief(&conn, id)
     else {
         panic!("expected missing details");
     };
-    assert_eq!(ontbrekend, ["het aantal op regel 2"]);
+    assert_eq!(factuur, ["het aantal op regel 2"]);
+    assert!(instellingen.is_empty());
     assert!(
         conn.execute(
             "UPDATE facturen SET status = 'definitief', nummer = '2026-0001' WHERE id = ?1",

@@ -1,21 +1,23 @@
 // One invoice: an editor for a concept, a read-only view with actions for a final invoice.
 
 import type { Adres, ConceptInvoer, FactuurWeergave, Klant, Melding, RegelInvoer } from "../api";
-import { api } from "../api";
+import { api, isFoutData } from "../api";
 import type { Optie } from "../autocomplete";
 import { combobox } from "../autocomplete";
 import { bevestig, formulierDialoog, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
 import {
+  alsBedrag,
+  datumveld,
   foutRuimte,
   markeerVeldfouten,
   metToelichting,
   toonVeldfouten,
-  veld,
   waarde,
 } from "../formulier";
 import { klantDialoog, legeKlant } from "../klantformulier";
 import type { Navigatie } from "../navigatie";
+import { metLink, paginaLink } from "../pagina";
 
 /** Delay before the totals are recalculated while typing. */
 const REKEN_VERTRAGING_MS = 150;
@@ -115,6 +117,8 @@ async function toonEditor(
   });
 
   const titel = el("h1", {}, editorTitel(factuur));
+  // Says that a change was saved: "Bewaard" when the concept is first stored.
+  const bewaardHint = el("p", { class: "toelichting bewaard", role: "status" });
   const status = el("p", { class: "status", role: "status" });
 
   // Client with autocomplete; choosing fills in the address.
@@ -182,18 +186,19 @@ async function toonEditor(
   });
 
   // Dates; the delivery date follows the invoice date until it is changed.
-  const factuurdatumVeld = veld("factuurdatum", "Factuurdatum", factuur?.factuurdatum ?? vandaag);
+  const factuurdatumVeld = datumveld(
+    "factuurdatum",
+    "Factuurdatum",
+    factuur?.factuurdatum ?? vandaag,
+  );
   const leverdatumVeld = metToelichting(
-    veld("leverdatum", "Leverdatum", factuur?.leverdatum ?? vandaag),
+    datumveld("leverdatum", "Leverdatum", factuur?.leverdatum ?? vandaag),
     "Wanneer je het werk deed of leverde.",
   );
   const factuurdatum = factuurdatumVeld.querySelector("input");
   const leverdatum = leverdatumVeld.querySelector("input");
   if (factuurdatum === null || leverdatum === null) {
     throw new Error("Datumvelden ontbreken");
-  }
-  for (const invoer of [factuurdatum, leverdatum]) {
-    invoer.placeholder = "dd-mm-jjjj";
   }
   let leverdatumVolgt = factuurdatum.value === leverdatum.value;
   factuurdatum.addEventListener("input", () => {
@@ -283,7 +288,7 @@ async function toonEditor(
     const aantal = regelInvoer("aantal", "Aantal", regel.aantal);
     const stukprijs = regelInvoer("stukprijs", "Stukprijs", regel.stukprijs);
     aantal.inputMode = "decimal";
-    stukprijs.inputMode = "decimal";
+    alsBedrag(stukprijs);
     const suggesties = combobox(omschrijving, async (tekst) =>
       (await api.regelSuggesties(tekst)).map((suggestie) => ({
         label: suggestie.omschrijving,
@@ -400,7 +405,9 @@ async function toonEditor(
         el(
           "p",
           { class: "toelichting", id: "totaal-uitleg" },
-          "Zonder btw: je valt onder de kleineondernemersregeling. Dit is het hele bedrag.",
+          "Zonder btw: je valt onder de ",
+          paginaLink("kleineondernemersregeling", "kor"),
+          ". Dit is het hele bedrag.",
         ),
       ),
     ),
@@ -418,6 +425,7 @@ async function toonEditor(
   async function bewaarEenmaal(): Promise<void> {
     try {
       const bewaard = await api.conceptBewaren(id, verzamel());
+      bewaardHint.textContent = id === null ? "Bewaard" : "Bijgewerkt";
       if (id === null) {
         id = bewaard.id;
         titel.textContent = "Factuur (concept)";
@@ -427,6 +435,7 @@ async function toonEditor(
       mislukt = false;
     } catch (fout) {
       mislukt = true;
+      bewaardHint.textContent = "";
       await toonFout("Factuur niet bewaard", fout);
     }
   }
@@ -450,13 +459,19 @@ async function toonEditor(
     try {
       meldingen = await api.definitiefControleren(factuurId);
     } catch (fout) {
-      await toonFout("Nog niet als verstuurd gemarkeerd", fout);
+      if (isFoutData(fout) && fout.instellingen_ontbreken) {
+        if (await bevestig("Nog niet als verstuurd gemarkeerd", [fout.melding], "Naar Instellingen")) {
+          nav.instellingen();
+        }
+      } else {
+        await toonFout("Nog niet als verstuurd gemarkeerd", fout);
+      }
       return;
     }
     const zeker = await bevestig(
       meldingen.length === 0 ? "Factuur als verstuurd markeren?" : "Let op",
       [
-        ...meldingen.map((melding) => melding.tekst),
+        ...meldingen.map((melding) => metLink(melding.tekst, melding.link)),
         "De factuur krijgt een nummer en ligt daarna vast. Daarna kies je waar je de pdf opslaat.",
       ],
       meldingen.length === 0 ? "Markeren als verstuurd" : "Toch markeren als verstuurd",
@@ -504,7 +519,7 @@ async function toonEditor(
       "header",
       { class: "kop" },
       titel,
-      el("p", { class: "toelichting" }, "Wat je invult, wordt vanzelf bewaard."),
+      bewaardHint,
     ),
     ...(factuur?.credit_van == null ? [] : [creditRegel(factuur.credit_van)]),
     formulier,
@@ -528,12 +543,17 @@ async function toonEditor(
   }
 }
 
-/** Saves invoice `id` as a pdf through the save dialog; returns the line for the status. */
+/**
+ * Saves invoice `id` as a pdf through the save dialog and opens it; returns the line
+ * for the status.
+ */
 async function pdfMelding(id: number): Promise<string> {
   try {
-    const pad = await api.pdfOpslaan(id);
-    if (pad !== null) {
-      return `Pdf opgeslagen: ${pad}`;
+    const opgeslagen = await api.pdfOpslaan(id);
+    if (opgeslagen !== null) {
+      return opgeslagen.geopend
+        ? `Pdf opgeslagen: ${opgeslagen.pad}`
+        : `Pdf opgeslagen: ${opgeslagen.pad}. Openen lukte niet; open hem zelf.`;
     }
   } catch (fout) {
     await toonFout("Pdf niet opgeslagen", fout);
@@ -578,7 +598,7 @@ function toonDefinitief(
       knop("Markeren als betaald…", "primair", async () => {
         const opgeslagen = await formulierDialoog(
           `Factuur ${nummer} betaald`,
-          [veld("betaald_op", "Betaaldatum", await api.vandaag())],
+          [datumveld("betaald_op", "Betaaldatum", await api.vandaag())],
           "Opslaan",
           async (formulier) => {
             try {
@@ -626,14 +646,9 @@ function toonDefinitief(
         nav.factuur(await api.crediteren(factuur.id));
       }
     }),
-    // An invoice taken over from Moneybird has its pdf in Moneybird.
-    ...(factuur.overgenomen
-      ? []
-      : [
-          knop("Pdf opslaan…", "", async () => {
-            status.textContent = await pdfMelding(factuur.id);
-          }),
-        ]),
+    knop("Pdf opslaan…", "", async () => {
+      status.textContent = await pdfMelding(factuur.id);
+    }),
   );
   // Only the last invoice of its year can go, so the numbering keeps no gaps.
   if (factuur.verwijderbaar) {
@@ -675,9 +690,6 @@ function toonDefinitief(
         ? `Niet betaald, vervalt op ${factuur.vervaldatum}`
         : `Betaald op ${factuur.betaald_op}`,
     ),
-    ...(factuur.overgenomen
-      ? [el("p", { class: "toelichting" }, "Overgenomen uit Moneybird. De pdf staat in Moneybird.")]
-      : []),
     el(
       "div",
       { class: "naast" },

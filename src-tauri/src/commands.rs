@@ -11,8 +11,10 @@ use kern::klanten::{self, Klant, KlantInvoer};
 use kern::kosten::{self, BonType, KostInvoer, KostenOverzicht};
 use kern::moneybird::{self, Overgenomen, Voorbeeld};
 use kern::omzet::{self, KorOverzicht};
+use kern::pagina::Pagina;
+use kern::resultaat::{self, ResultaatOverzicht};
 use kern::weergave::{self, FactuurSamenvatting, FactuurWeergave, Filter};
-use kern::{Connection, Fout, datum, pdf};
+use kern::{Connection, Fout, datum, geld, pdf};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -38,21 +40,32 @@ pub fn app_versie(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
-/// Opens the source code page in the default browser. The address is fixed here, so
-/// the interface needs no permission to open links.
+/// Opens one of the fixed pages in the default browser. The addresses live in
+/// `kern::pagina`, so the interface needs no permission to open links.
 #[tauri::command]
-pub fn open_broncode(app: tauri::AppHandle) -> Result<(), Fout> {
+pub fn open_pagina(app: tauri::AppHandle, pagina: Pagina) -> Result<(), Fout> {
     app.opener()
-        .open_url(BRONCODE, None::<&str>)
-        .map_err(|fout| Fout::Intern(format!("de broncode kon niet worden geopend: {fout}")))
+        .open_url(pagina.adres(), None::<&str>)
+        .map_err(|fout| Fout::Intern(format!("de pagina kon niet worden geopend: {fout}")))
 }
 
-const BRONCODE: &str = "https://github.com/thendrich/uurtjefactuurtje";
+/// The amount in standard notation ("1.000,00"), or `None` when it is no amount.
+#[tauri::command]
+pub fn bedrag_lezen(tekst: String) -> Option<String> {
+    geld::herschrijf_bedrag(&tekst)
+}
 
 /// Today as dd-mm-jjjj.
 #[tauri::command]
 pub fn vandaag() -> String {
     datum::toon(datum::vandaag())
+}
+
+/// A typed or picked date as shown and as the date picker wants it; None when `tekst`
+/// is not a date.
+#[tauri::command]
+pub fn datum_lezen(tekst: String) -> Option<datum::DatumInvoer> {
+    datum::lees_invoer(&tekst)
 }
 
 #[tauri::command]
@@ -207,6 +220,12 @@ pub fn kosten_jaren(staat: State<'_, Staat>) -> Result<Vec<i32>, Fout> {
     kosten::jaren(&*db(&staat)?, datum::dit_jaar())
 }
 
+/// Turnover, costs and result per year.
+#[tauri::command]
+pub fn resultaat_overzicht(staat: State<'_, Staat>) -> Result<ResultaatOverzicht, Fout> {
+    resultaat::overzicht(&*db(&staat)?)
+}
+
 /// Adds a cost entry; returns its year, so the screen can show that year.
 #[tauri::command]
 pub fn kost_toevoegen(staat: State<'_, Staat>, invoer: KostInvoer) -> Result<i32, Fout> {
@@ -228,14 +247,21 @@ pub fn kost_verwijderen(staat: State<'_, Staat>, id: i64) -> Result<(), Fout> {
     kosten::verwijder(&*db(&staat)?, id)
 }
 
-/// Renders invoice `id` as a pdf and saves it where the user chooses. Returns the
-/// saved path, or `None` when the dialog is cancelled.
+/// A saved pdf: where, and whether the system viewer could open it.
+#[derive(serde::Serialize)]
+pub struct PdfOpgeslagen {
+    pad: String,
+    geopend: bool,
+}
+
+/// Renders invoice `id` as a pdf, saves it where the user chooses and opens it with
+/// the system viewer. Returns `None` when the dialog is cancelled.
 #[tauri::command]
 pub async fn pdf_opslaan(
     app: tauri::AppHandle,
     staat: State<'_, Staat>,
     id: i64,
-) -> Result<Option<String>, Fout> {
+) -> Result<Option<PdfOpgeslagen>, Fout> {
     let (inhoud, naam) = {
         let factuur = weergave::haal(&*db(&staat)?, id)?;
         (pdf::render(&factuur)?, pdf::bestandsnaam(&factuur))
@@ -257,7 +283,15 @@ pub async fn pdf_opslaan(
         pad: pad.clone(),
         bron,
     })?;
-    Ok(Some(pad.display().to_string()))
+    // The pdf is saved either way; a failure to open it is reported, not an error.
+    let geopend = app
+        .opener()
+        .open_path(pad.to_string_lossy(), None::<&str>)
+        .is_ok();
+    Ok(Some(PdfOpgeslagen {
+        pad: pad.display().to_string(),
+        geopend,
+    }))
 }
 
 /// Lets the user pick one or more yearly Moneybird exports, reads them and returns
@@ -283,9 +317,11 @@ pub async fn moneybird_kiezen(
                 .map_err(|fout| Fout::Intern(format!("onbruikbaar bestandspad: {fout}")))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let exports = moneybird::lees(&paden)?;
-    let voorbeeld = moneybird::voorbeeld(&*db(&staat)?, &exports)?;
-    *wachtend(&staat)? = Some(exports);
+    *wachtend(&staat)? = None;
+    let (voorbeeld, exports) = moneybird::voorbeeld(&*db(&staat)?, moneybird::lees(&paden))?;
+    if !exports.is_empty() {
+        *wachtend(&staat)? = Some(exports);
+    }
     Ok(Some(voorbeeld))
 }
 

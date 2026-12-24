@@ -1,7 +1,7 @@
 // Form fields and display of validation errors from Rust next to their fields.
 
 import type { Veldfout } from "./api";
-import { isFoutData } from "./api";
+import { api, isFoutData } from "./api";
 import { el, nieuwId } from "./dom";
 
 type Invoerveld = HTMLInputElement | HTMLTextAreaElement;
@@ -11,6 +11,102 @@ export function veld(naam: string, label: string, waarde: string): HTMLDivElemen
   const invoer = el("input", { name: naam, type: "text", autocomplete: "off" });
   invoer.value = waarde;
   return veldMet(label, invoer);
+}
+
+/** Amount input, e.g. a unit price: on change, 1000 is rewritten as 1.000,00. */
+export function bedragveld(naam: string, label: string, waarde: string): HTMLDivElement {
+  const invoer = el("input", { name: naam, type: "text", autocomplete: "off" });
+  invoer.value = waarde;
+  alsBedrag(invoer);
+  return veldMet(label, invoer);
+}
+
+/**
+ * Rewrites the amount in `invoer` in standard notation on change, the way Rust reads
+ * it. The amount stays the same, so no events are fired.
+ */
+export function alsBedrag(invoer: HTMLInputElement): void {
+  invoer.inputMode = "decimal";
+  // Rejections are left unhandled on purpose: main.ts shows them.
+  invoer.addEventListener("change", async () => {
+    const tekst = invoer.value;
+    const gelezen = await api.bedragLezen(tekst);
+    if (gelezen !== null && invoer.value === tekst) {
+      invoer.value = gelezen;
+    }
+  });
+}
+
+/**
+ * Date input: typed as dd-mm-jjjj or picked from the calendar next to it. On change,
+ * what was typed (e.g. 24122026) is rewritten the way Rust reads it (24-12-2026).
+ * A picked date fires `input` and `change` on the text input, as typing would.
+ */
+export function datumveld(naam: string, label: string, waarde: string): HTMLDivElement {
+  const invoer = el("input", {
+    name: naam,
+    type: "text",
+    autocomplete: "off",
+    placeholder: "dd-mm-jjjj",
+  });
+  invoer.value = waarde;
+  invoer.id = nieuwId(naam);
+  // The native picker, opened from the button; never shown or focused itself.
+  const kiezer = el("input", { type: "date", tabindex: "-1", "aria-hidden": "true" });
+  const kalender = el(
+    "button",
+    { type: "button", class: "kalender", "aria-label": `${label} kiezen uit kalender` },
+    kalenderIcoon(),
+  );
+  kalender.title = "Kiezen uit kalender";
+
+  // Rejections are left unhandled on purpose: main.ts shows them.
+  const herschrijf = async (tekst: string): Promise<void> => {
+    const gelezen = await api.datumLezen(tekst);
+    if (gelezen !== null && gelezen.tekst !== invoer.value) {
+      invoer.value = gelezen.tekst;
+      invoer.dispatchEvent(new Event("input", { bubbles: true }));
+      invoer.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  };
+  const openKalender = async (): Promise<void> => {
+    kiezer.value = (await api.datumLezen(invoer.value))?.iso ?? "";
+    kiezer.showPicker();
+  };
+  invoer.addEventListener("change", () => void herschrijf(invoer.value));
+  kiezer.addEventListener("change", () => void herschrijf(kiezer.value));
+  kalender.addEventListener("click", () => void openKalender());
+
+  return el(
+    "div",
+    { class: "veld" },
+    el("label", { for: invoer.id }, label),
+    el("div", { class: "datuminvoer" }, invoer, kalender, kiezer),
+    foutRuimte(invoer),
+  );
+}
+
+/** Calendar icon, 16 × 16, in the text colour. */
+function kalenderIcoon(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [naam, waarde] of Object.entries({
+    viewBox: "0 0 16 16",
+    width: "16",
+    height: "16",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.4",
+    "aria-hidden": "true",
+  })) {
+    svg.setAttribute(naam, waarde);
+  }
+  for (const d of ["M2.5 3.5h11v10h-11z", "M2.5 6.5h11", "M5 2v3M11 2v3"]) {
+    const pad = document.createElementNS(ns, "path");
+    pad.setAttribute("d", d);
+    svg.append(pad);
+  }
+  return svg;
 }
 
 /** Multi-line variant of `veld`. */
@@ -41,7 +137,7 @@ export function metToelichting(veldDiv: HTMLDivElement, tekst: string): HTMLDivE
     throw new Error("Veld zonder invoer");
   }
   const toelichting = el("p", { class: "toelichting", id: `${invoer.id}-uitleg` }, tekst);
-  invoer.after(toelichting);
+  (invoer.closest(".datuminvoer") ?? invoer).after(toelichting);
   const eerder = invoer.getAttribute("aria-describedby") ?? "";
   invoer.setAttribute("aria-describedby", `${toelichting.id} ${eerder}`.trim());
   return veldDiv;

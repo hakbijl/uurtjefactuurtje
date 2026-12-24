@@ -8,8 +8,9 @@ import { toonFacturen } from "./schermen/facturen";
 import { toonInstellingen } from "./schermen/instellingen";
 import { toonKlanten } from "./schermen/klanten";
 import { toonKosten } from "./schermen/kosten";
+import { toonResultaat } from "./schermen/resultaat";
 
-type Onderdeel = "facturen" | "klanten" | "kosten" | "instellingen";
+type Onderdeel = "facturen" | "klanten" | "kosten" | "resultaat" | "instellingen";
 
 const inhoud = vind("inhoud", HTMLElement);
 const menu = vind("navigatie", HTMLElement);
@@ -39,6 +40,7 @@ async function ga(onderdeel: Onderdeel, toon: () => Promise<void>): Promise<void
 const nav: Navigatie = {
   facturen: () => void ga("facturen", () => toonFacturen(inhoud, nav)),
   factuur: (id, melding) => void ga("facturen", () => toonFactuur(inhoud, nav, id, melding ?? "")),
+  instellingen: () => void ga("instellingen", () => toonInstellingen(inhoud, nav)),
   bewaakVerlaten: (controle) => {
     magVerlaten = controle;
   },
@@ -49,6 +51,7 @@ function isOnderdeel(waarde: string | undefined): waarde is Onderdeel {
     waarde === "facturen" ||
     waarde === "klanten" ||
     waarde === "kosten" ||
+    waarde === "resultaat" ||
     waarde === "instellingen"
   );
 }
@@ -68,8 +71,11 @@ menu.addEventListener("click", (gebeurtenis) => {
     case "kosten":
       void ga("kosten", () => toonKosten(inhoud));
       break;
+    case "resultaat":
+      void ga("resultaat", () => toonResultaat(inhoud));
+      break;
     case "instellingen":
-      void ga("instellingen", () => toonInstellingen(inhoud, nav));
+      nav.instellingen();
       break;
   }
 });

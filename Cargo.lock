@@ -6215,6 +6215,7 @@ name = "uurtjefactuurtje"
 version = "0.8.0"
 dependencies = [
  "kern",
+ "serde",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

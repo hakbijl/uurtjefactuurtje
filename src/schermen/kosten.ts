@@ -4,7 +4,7 @@ import type { Kost, KostInvoer } from "../api";
 import { api, foutMelding } from "../api";
 import { bevestig, formulierDialoog, toonFout } from "../dialoog";
 import { el, knop } from "../dom";
-import { metToelichting, toonVeldfouten, veld, waarde } from "../formulier";
+import { bedragveld, datumveld, metToelichting, toonVeldfouten, veld, waarde } from "../formulier";
 
 // Kept while the program runs, so returning to the screen keeps the year. After saving
 // it becomes the year of the saved entry, so that entry is in view.
@@ -166,10 +166,10 @@ function kostDialoog(
   const algemeneFout = el("p", { class: "fout", role: "alert" });
   algemeneFout.hidden = true;
   const velden = [
-    veld("datum", "Datum", begin.datum),
+    datumveld("datum", "Datum", begin.datum),
     veld("omschrijving", "Omschrijving", begin.omschrijving),
     metToelichting(
-      veld("bedrag", "Bedrag", begin.bedrag),
+      bedragveld("bedrag", "Bedrag", begin.bedrag),
       "Het hele bedrag dat je betaalde, met btw. Met de KOR krijg je btw niet terug.",
     ),
     algemeneFout,

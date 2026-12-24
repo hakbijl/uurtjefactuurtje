@@ -5,37 +5,75 @@ mod blad;
 mod export;
 mod overnemen;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
-pub use export::Jaarexport;
+use serde::Serialize;
+
+pub use export::{EERSTE_JAAR, Jaarexport};
 pub use overnemen::{JaarVoorbeeld, Overgenomen, Voorbeeld, neem_over, voorbeeld};
 
-use crate::Fout;
+/// A chosen file that is not taken over, with the reasons.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Afgewezen {
+    /// The year in the file name, if it has one.
+    pub jaar: Option<i32>,
+    pub bestand: String,
+    pub redenen: Vec<String>,
+}
 
-/// Reads the chosen exports, sorted by year. Reports the problems of all files at once,
-/// and refuses a year chosen twice.
-pub fn lees(paden: &[PathBuf]) -> Result<Vec<Jaarexport>, Fout> {
-    let mut exports = Vec::new();
-    let mut problemen = Vec::new();
+/// The chosen files: the exports that were read, and the files set apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keuze {
+    /// Sorted by year.
+    pub exports: Vec<Jaarexport>,
+    pub afgewezen: Vec<Afgewezen>,
+}
+
+/// Reads the chosen exports. A file that cannot be taken over is set apart with its
+/// reasons; the other files can still be taken over. Files of a year chosen more than
+/// once are all set apart.
+pub fn lees(paden: &[PathBuf]) -> Keuze {
+    let mut gelezen = Vec::new();
+    let mut afgewezen = Vec::new();
     for pad in paden {
         match export::lees(pad) {
-            Ok(gelezen) => exports.push(gelezen),
-            Err(Fout::Moneybird(gevonden)) => problemen.extend(gevonden),
-            Err(fout) => return Err(fout),
+            Ok(export) => gelezen.push(export),
+            Err(redenen) => afgewezen.push(afwijzing(&export::bestandsnaam(pad), redenen)),
+        }
+    }
+    let mut per_jaar: HashMap<i32, usize> = HashMap::new();
+    for export in &gelezen {
+        *per_jaar.entry(export.jaar).or_default() += 1;
+    }
+    let mut exports = Vec::new();
+    for export in gelezen {
+        if per_jaar[&export.jaar] > 1 {
+            afgewezen.push(afwijzing(
+                &export.bestand,
+                vec![format!(
+                    "Je koos meer dan één bestand van {}. Kies elk jaar één keer.",
+                    export.jaar
+                )],
+            ));
+        } else {
+            exports.push(export);
         }
     }
     exports.sort_by_key(|export| export.jaar);
-    for paar in exports.windows(2) {
-        if paar[0].jaar == paar[1].jaar {
-            problemen.push(format!(
-                "{} en {} zijn allebei van {}. Kies elk jaar één keer.",
-                paar[0].bestand, paar[1].bestand, paar[0].jaar
-            ));
-        }
+    sorteer(&mut afgewezen);
+    Keuze { exports, afgewezen }
+}
+
+fn afwijzing(bestand: &str, redenen: Vec<String>) -> Afgewezen {
+    Afgewezen {
+        jaar: export::jaar_uit_naam(bestand),
+        bestand: bestand.to_string(),
+        redenen,
     }
-    if problemen.is_empty() {
-        Ok(exports)
-    } else {
-        Err(Fout::Moneybird(problemen))
-    }
+}
+
+/// Sorts by year, then file name; files without a year first.
+fn sorteer(afgewezen: &mut [Afgewezen]) {
+    afgewezen.sort_by(|a, b| (a.jaar, &a.bestand).cmp(&(b.jaar, &b.bestand)));
 }
