@@ -44,4 +44,4 @@ bun run tauri build      # installatiebestand
 
 ## Licentie
 
-MIT. Lettertype Inter: SIL Open Font License (`kern/fonts/OFL.txt`).
+MIT. Lettertypen Inter en Geist: SIL Open Font License (`kern/fonts/`).

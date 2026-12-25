@@ -396,7 +396,7 @@ pub fn maak_definitief(
              eigen_postcode = i.postcode, eigen_plaats = i.plaats, eigen_kvk = i.kvk,
              eigen_btw_id = '', eigen_iban = i.iban,
              eigen_tenaamstelling = i.tenaamstelling, eigen_email = i.email,
-             eigen_telefoon = i.telefoon,
+             eigen_telefoon = i.telefoon, eigen_naam = i.naam,
              vrijstellingstekst = i.vrijstellingstekst, voettekst = i.voettekst
          FROM klanten AS k, instellingen AS i
          WHERE facturen.id = ?4 AND k.id = facturen.klant_id AND i.id = 1",

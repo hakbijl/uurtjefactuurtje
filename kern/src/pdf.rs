@@ -28,10 +28,13 @@ static BIBLIOTHEEK: LazyLock<LazyHash<Library>> =
     LazyLock::new(|| LazyHash::new(<Library as LibraryExt>::default()));
 
 static LETTERTYPEN: LazyLock<(LazyHash<FontBook>, Vec<Font>)> = LazyLock::new(|| {
+    // Inter fills in for characters Geist lacks.
     let fonts: Vec<Font> = [
+        &include_bytes!("../fonts/Geist-Regular.ttf")[..],
+        &include_bytes!("../fonts/Geist-Medium.ttf")[..],
+        &include_bytes!("../fonts/Geist-SemiBold.ttf")[..],
         &include_bytes!("../fonts/Inter-Regular.ttf")[..],
         &include_bytes!("../fonts/Inter-SemiBold.ttf")[..],
-        &include_bytes!("../fonts/Inter-Bold.ttf")[..],
     ]
     .into_iter()
     .flat_map(|data| Font::iter(Bytes::new(data)))

@@ -269,10 +269,10 @@ fn voeg_factuur_toe(conn: &Connection, factuur: &Factuur, klant_id: i64) -> Resu
              klant_naam, klant_tav, klant_adres, klant_postcode, klant_plaats,
              eigen_bedrijfsnaam, eigen_adres, eigen_postcode, eigen_plaats, eigen_kvk,
              eigen_btw_id, eigen_iban, eigen_tenaamstelling, eigen_email, eigen_telefoon,
-             vrijstellingstekst, voettekst, totaal_centen)
+             vrijstellingstekst, voettekst, totaal_centen, eigen_naam)
          SELECT ?1, ?1, ?2, ?3, ?4, '', ?5, ?6, ?7,
                 i.bedrijfsnaam, i.adres, i.postcode, i.plaats, i.kvk, '', i.iban,
-                i.tenaamstelling, i.email, i.telefoon, i.vrijstellingstekst, i.voettekst, ?8
+                i.tenaamstelling, i.email, i.telefoon, i.vrijstellingstekst, i.voettekst, ?8, i.naam
          FROM instellingen AS i WHERE i.id = 1",
         params![
             datum::naar_db(factuur.factuurdatum),

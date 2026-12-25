@@ -72,6 +72,33 @@ fn creditfactuur_noemt_het_oorspronkelijke_nummer() {
         "{tekst}"
     );
     assert!(tekst.contains("-1"), "{tekst}");
+    assert!(!tekst.contains("Uiterlijk betalen op"), "{tekst}");
+}
+
+#[test]
+fn factuur_noemt_afzender_en_betaalgegevens() {
+    let mut conn = database();
+    let klant = klant(&conn, "Koor De Lijster");
+    let (id, nummer) = definitief(
+        &mut conn,
+        klant,
+        "10-03-2026",
+        &[("Pianoles", "1", "85,00")],
+    );
+    let vervaldatum = weergave::haal(&conn, id).unwrap().vervaldatum;
+
+    let tekst = pdf_tekst(&pdf::maak(&conn, id).unwrap());
+    for deel in [
+        "Muziekles Jansen",
+        "Julia Jansen",
+        "NL91 ABNA 0417 1643 00",
+        "J. Jansen",
+        "Uiterlijk betalen op",
+        &vervaldatum,
+        &format!("Factuur {nummer}"),
+    ] {
+        assert!(tekst.contains(deel), "{deel}: {tekst}");
+    }
 }
 
 #[test]
