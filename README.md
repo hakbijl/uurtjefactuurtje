@@ -1,0 +1,35 @@
+# Uurtje Factuurtje
+
+[![build](https://github.com/thendrich/uurtjefactuurtje/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/thendrich/uurtjefactuurtje/actions/workflows/windows.yml)
+[![coverage](https://github.com/thendrich/uurtjefactuurtje/raw/badges/coverage.svg)](https://github.com/thendrich/uurtjefactuurtje/actions/workflows/coverage.yml)
+
+Eenvoudig factuurprogramma voor één Nederlandse ondernemer met de kleineondernemersregeling (KOR). Maak facturen en sla ze op als pdf, houd betalingen en kosten bij en zie je jaaromzet naast de KOR-grens.
+
+## Installeren
+
+Download het installatiebestand bij [Releases](https://github.com/thendrich/uurtjefactuurtje/releases/latest) en start het. Voor Windows 10 en 11.
+
+## Gegevens
+
+Alles staat in één bestand op je eigen pc; het pad staat in Instellingen. Het programma maakt geen verbinding met internet.
+
+Kom je van Moneybird? Neem je klanten, facturen en kosten over via Instellingen › Overnemen uit Moneybird.
+
+## Ontwikkelen
+
+Nodig: Rust (stable) en Bun.
+
+```sh
+bun install
+bun run tauri dev        # app starten
+cargo test --workspace   # tests
+bun run tauri build      # installatiebestand
+```
+
+- `kern/`: rekenen, regels, opslag en pdf (Rust)
+- `src-tauri/`: Tauri-schil
+- `src/`: interface (TypeScript, zonder framework)
+
+## Licentie
+
+MIT. Lettertype Inter: SIL Open Font License (`kern/fonts/OFL.txt`).

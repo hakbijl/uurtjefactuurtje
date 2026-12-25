@@ -1,0 +1,54 @@
+name: coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed only to update the badge on the `badges` branch.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      # All logic lives in kern; the Tauri shell only forwards calls.
+      - run: cargo llvm-cov -p kern --locked --json --summary-only --output-path cov.json
+      - name: Report and draw badge
+        shell: bash
+        run: |
+          pct=$(jq '.data[0].totals.lines.percent | floor' cov.json)
+          echo "Regels gedekt door tests (kern): **${pct}%**" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$pct" -ge 80 ]; then kleur='#4c1'; elif [ "$pct" -ge 60 ]; then kleur='#dfb317'; else kleur='#e05d44'; fi
+          cat > coverage.svg <<EOF
+          <svg xmlns="http://www.w3.org/2000/svg" width="104" height="20" role="img" aria-label="coverage: ${pct}%">
+          <title>coverage: ${pct}%</title>
+          <clipPath id="r"><rect width="104" height="20" rx="3" fill="#fff"/></clipPath>
+          <g clip-path="url(#r)"><rect width="61" height="20" fill="#555"/><rect x="61" width="43" height="20" fill="${kleur}"/></g>
+          <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">
+          <text x="30.5" y="14">coverage</text><text x="82.5" y="14">${pct}%</text>
+          </g>
+          </svg>
+          EOF
+      - name: Publish badge
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          git switch --orphan badges
+          git add coverage.svg
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "chore: coverage badge"
+          git push -f origin badges
