@@ -10,6 +10,8 @@ use crate::{Fout, geld};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instellingen {
     pub bedrijfsnaam: String,
+    /// The entrepreneur's own name.
+    pub naam: String,
     pub adres: String,
     pub postcode: String,
     pub plaats: String,
@@ -28,6 +30,8 @@ pub struct Instellingen {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstellingenInvoer {
     pub bedrijfsnaam: String,
+    /// The entrepreneur's own name.
+    pub naam: String,
     pub adres: String,
     pub postcode: String,
     pub plaats: String,
@@ -47,6 +51,7 @@ pub struct InstellingenInvoer {
 #[serde(rename_all = "snake_case")]
 pub enum Veld {
     Bedrijfsnaam,
+    Naam,
     Adres,
     Postcode,
     Plaats,
@@ -66,6 +71,7 @@ impl Veld {
     fn kolom(self) -> &'static str {
         match self {
             Veld::Bedrijfsnaam => "bedrijfsnaam",
+            Veld::Naam => "naam",
             Veld::Adres => "adres",
             Veld::Postcode => "postcode",
             Veld::Plaats => "plaats",
@@ -96,7 +102,7 @@ pub fn lees(conn: &Connection) -> Result<Instellingen, Fout> {
     let instellingen = conn.query_row(
         "SELECT bedrijfsnaam, adres, postcode, plaats, kvk, iban, tenaamstelling,
                 email, telefoon, betaaltermijn_dagen, voettekst, vrijstellingstekst,
-                kor_grens_centen
+                kor_grens_centen, naam
          FROM instellingen WHERE id = 1",
         [],
         |r| {
@@ -114,6 +120,7 @@ pub fn lees(conn: &Connection) -> Result<Instellingen, Fout> {
                 voettekst: r.get(10)?,
                 vrijstellingstekst: r.get(11)?,
                 kor_grens_centen: r.get(12)?,
+                naam: r.get(13)?,
             })
         },
     )?;
@@ -125,6 +132,7 @@ pub fn formulier(conn: &Connection) -> Result<InstellingenInvoer, Fout> {
     let instellingen = lees(conn)?;
     Ok(InstellingenInvoer {
         bedrijfsnaam: instellingen.bedrijfsnaam,
+        naam: instellingen.naam,
         adres: instellingen.adres,
         postcode: instellingen.postcode,
         plaats: instellingen.plaats,
@@ -181,6 +189,7 @@ pub fn bewaar_veld(conn: &Connection, veld: Veld, waarde: &str) -> Result<String
 pub fn ontbrekend_voor_factuur(instellingen: &Instellingen) -> Vec<String> {
     [
         (&instellingen.bedrijfsnaam, "je bedrijfsnaam"),
+        (&instellingen.naam, "je naam"),
         (&instellingen.adres, "je adres"),
         (&instellingen.postcode, "je postcode"),
         (&instellingen.plaats, "je plaats"),

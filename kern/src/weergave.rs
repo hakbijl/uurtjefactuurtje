@@ -44,6 +44,7 @@ pub struct Adres {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EigenGegevens {
     pub bedrijfsnaam: String,
+    pub naam: String,
     pub adres: String,
     pub postcode: String,
     pub plaats: String,
@@ -234,7 +235,7 @@ fn momentopname(conn: &Connection, id: i64) -> Result<Gegevens, Fout> {
         "SELECT klant_naam, klant_tav, klant_adres, klant_postcode, klant_plaats,
                 eigen_bedrijfsnaam, eigen_adres, eigen_postcode, eigen_plaats, eigen_kvk,
                 eigen_btw_id, eigen_iban, eigen_tenaamstelling, eigen_email, eigen_telefoon,
-                vrijstellingstekst, voettekst, vervaldatum
+                vrijstellingstekst, voettekst, vervaldatum, eigen_naam
          FROM facturen WHERE id = ?1",
         [id],
         |r: &Row<'_>| {
@@ -248,6 +249,7 @@ fn momentopname(conn: &Connection, id: i64) -> Result<Gegevens, Fout> {
                 }),
                 eigen: EigenGegevens {
                     bedrijfsnaam: r.get(5)?,
+                    naam: r.get(18)?,
                     adres: r.get(6)?,
                     postcode: r.get(7)?,
                     plaats: r.get(8)?,
@@ -291,6 +293,7 @@ fn actuele_gegevens(
         klant,
         eigen: EigenGegevens {
             bedrijfsnaam: i.bedrijfsnaam,
+            naam: i.naam,
             adres: i.adres,
             postcode: i.postcode,
             plaats: i.plaats,

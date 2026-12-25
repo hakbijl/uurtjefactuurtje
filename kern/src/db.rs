@@ -17,6 +17,7 @@ const MIGRATIES: &[&str] = &[
     include_str!("../migraties/003_zelf_bewaren.sql"),
     include_str!("../migraties/004_moneybird.sql"),
     include_str!("../migraties/005_korte_nummers.sql"),
+    include_str!("../migraties/006_naam.sql"),
 ];
 
 /// Schema version written by this program.

@@ -147,7 +147,7 @@ function overBlok(versie: string): HTMLElement {
     { class: "blok over" },
     el("h2", {}, "Over Uurtje Factuurtje"),
     el("p", {}, `Versie ${versie}`),
-    el("p", {}, "Vrije software, MIT-licentie. Lettertype Inter, SIL Open Font License."),
+    el("p", {}, "Vrije software, MIT-licentie. Lettertypen Inter en Geist, SIL Open Font License."),
     el(
       "p",
       {},
@@ -175,6 +175,7 @@ function gegevensFormulier(
       {},
       el("legend", {}, "Eigen gegevens"),
       veld("bedrijfsnaam", "Bedrijfsnaam", invoer.bedrijfsnaam),
+      veld("naam", "Je naam", invoer.naam),
       veld("adres", "Adres", invoer.adres),
       el(
         "div",

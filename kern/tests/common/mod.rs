@@ -12,6 +12,7 @@ pub fn database() -> Connection {
     let conn = db::open_in_geheugen().unwrap();
     for (veld, waarde) in [
         (Veld::Bedrijfsnaam, "Muziekles Jansen"),
+        (Veld::Naam, "Julia Jansen"),
         (Veld::Adres, "Dorpsstraat 1"),
         (Veld::Postcode, "1234 AB"),
         (Veld::Plaats, "Ergens"),

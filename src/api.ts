@@ -58,6 +58,7 @@ export function foutMelding(fout: unknown): string {
 
 export interface InstellingenInvoer {
   bedrijfsnaam: string;
+  naam: string;
   adres: string;
   postcode: string;
   plaats: string;

@@ -4,132 +4,171 @@
 #let eigen = f.eigen
 #let klant = f.klant
 #let concept = f.status == "concept"
-#let titel = if f.credit_van != none { "Creditfactuur" } else { "Factuur" }
-#let nummer = if f.nummer != none { f.nummer } else { "concept" }
+#let credit = f.credit_van != none
+#let titel = if credit { "Creditfactuur" } else { "Factuur" }
+#let kop = if f.nummer != none { titel + " " + f.nummer } else { titel }
 
-#let inkt = rgb("#1f2328")
-#let grijs = rgb("#5c6670")
-#let lijn = rgb("#d0d5da")
+#let inkt = rgb("#16191d")
+#let grijs = rgb("#646c75")
+#let dik = 0.9pt + inkt
+#let dun = 0.4pt + rgb("#cfd4d9")
+
+// Everything on the right (sender, dates) starts on one vertical axis.
+#let rechts = 58mm
+
+#let label(tekst) = text(size: 8pt, fill: grijs, tekst)
 
 // Non-empty values, one per line.
 #let regels(..items) = items.pos().filter(x => x != none and x != "").join(linebreak())
 
-// Label/value pairs in two columns.
-#let paren(..items) = grid(
-  columns: (auto, auto),
-  column-gutter: 6mm,
-  row-gutter: 2.2mm,
-  ..items.pos().map(((label, waarde)) => (text(fill: grijs, label), waarde)).flatten(),
+#set document(title: kop)
+#set text(
+  font: "Geist",
+  size: 9.5pt,
+  lang: "nl",
+  hyphenate: false,
+  fill: inkt,
+  number-type: "lining",
+  number-width: "tabular",
 )
-
-#set document(title: titel + " " + nummer)
-#set text(font: "Inter", size: 9.5pt, lang: "nl", hyphenate: false, fill: inkt)
+#set par(leading: 0.62em, spacing: 0.62em)
 #set page(
   paper: "a4",
-  margin: (x: 20mm, top: 18mm, bottom: 26mm),
+  margin: (x: 22mm, top: 20mm, bottom: 24mm),
+  // Only a longer invoice needs page numbers.
   footer: context {
-    set text(size: 8pt, fill: grijs)
-    let pagina = counter(page).get().first()
     let paginas = counter(page).final().first()
-    grid(
-      columns: (1fr, auto),
-      column-gutter: 8mm,
-      f.voettekst, [Pagina #pagina van #paginas],
-    )
+    if paginas > 1 {
+      let pagina = counter(page).get().first()
+      grid(
+        columns: (1fr, auto),
+        label(kop), label[Pagina #pagina van #paginas],
+      )
+    }
   },
   foreground: if concept {
     place(center + horizon, rotate(-40deg, text(
-      size: 100pt,
-      weight: "bold",
-      fill: rgb(190, 40, 40, 45),
+      size: 110pt,
+      weight: "semibold",
+      fill: inkt.transparentize(90%),
       "CONCEPT",
     )))
   },
 )
 
 #grid(
-  columns: (1fr, auto),
-  column-gutter: 10mm,
-  text(size: 15pt, weight: "bold", eigen.bedrijfsnaam),
-  align(right, text(size: 8.5pt, fill: grijs, regels(
-    eigen.adres,
-    eigen.postcode + " " + eigen.plaats,
-    "KVK " + eigen.kvk,
-    if eigen.btw_id != "" { "Btw-id " + eigen.btw_id },
-    eigen.email,
-    eigen.telefoon,
-  ))),
-)
-
-#v(14mm)
-#block(below: 3mm, text(size: 20pt, weight: "bold", titel))
-#if f.credit_van != none {
-  text(fill: grijs, "Creditfactuur voor factuur " + f.credit_van)
-}
-
-#v(6mm)
-#grid(
-  columns: (1fr, auto),
-  column-gutter: 10mm,
+  columns: (1fr, rechts),
+  column-gutter: 8mm,
   {
-    text(size: 8.5pt, fill: grijs, "Aan")
-    v(1.5mm, weak: true)
+    // Fixed height: the client address lands in the window of a DL envelope.
+    block(height: 32mm, below: 0mm, text(size: 16pt, weight: "semibold", eigen.bedrijfsnaam))
     if klant == none {
       text(fill: grijs, "Nog geen klant gekozen")
     } else {
       regels(
         klant.naam,
-        if klant.tav != "" { "t.a.v. " + klant.tav },
+        if klant.tav != "" { "T.a.v. " + klant.tav },
         klant.adres,
         klant.postcode + " " + klant.plaats,
       )
     }
   },
-  paren(
-    ("Factuurnummer", nummer),
-    ("Factuurdatum", f.factuurdatum),
-    ("Leverdatum", f.leverdatum),
-    ("Vervaldatum", f.vervaldatum),
+  {
+    set text(size: 8.5pt)
+    let groepen = (
+      regels(eigen.adres, eigen.postcode + " " + eigen.plaats),
+      regels(eigen.email, eigen.telefoon),
+      regels(
+        if eigen.kvk != "" { "KVK " + eigen.kvk },
+        if eigen.btw_id != "" { "Btw-id " + eigen.btw_id },
+      ),
+    )
+    // A one-person business: name the person, unless the business name already does.
+    if eigen.naam != "" and eigen.naam != eigen.bedrijfsnaam {
+      groepen.first() = text(weight: "semibold", eigen.naam) + linebreak() + groepen.first()
+    }
+    stack(spacing: 3.6mm, ..groepen.filter(groep => groep != none))
+  },
+)
+
+#v(22mm)
+#grid(
+  columns: (1fr, rechts),
+  column-gutter: 8mm,
+  align: bottom,
+  {
+    text(size: 22pt, weight: "semibold", kop)
+    if credit {
+      v(3mm, weak: true)
+      text(fill: grijs, "Creditfactuur voor factuur " + f.credit_van)
+    }
+  },
+  grid(
+    columns: (1fr, auto),
+    row-gutter: 2mm,
+    ..(
+      ("Factuurdatum", f.factuurdatum),
+      ("Leverdatum", f.leverdatum),
+      ("Vervaldatum", f.vervaldatum),
+    ).map(((naam, waarde)) => (text(fill: grijs, naam), waarde)).flatten(),
   ),
 )
 
-#v(10mm)
+#v(9mm)
 // Row index of the total row: header is 0, invoice lines follow.
 #let totaalrij = f.regels.len() + 1
 // The last line goes in the footer with the total, so the total never stands alone
 // on a page.
 #let splitsing = calc.max(0, f.regels.len() - 1)
-#let cellen(rs) = rs.map(r => (r.omschrijving, r.aantal, r.stukprijs, r.regeltotaal)).flatten()
+#let cellen(rs) = rs.map(r => (r.aantal, r.omschrijving, r.stukprijs, r.regeltotaal)).flatten()
 #table(
-  columns: (1fr, auto, auto, auto),
+  columns: (auto, 1fr, auto, auto),
   // Space between columns as cell padding, so row lines run unbroken.
-  inset: (x, _) => (left: if x == 0 { 0pt } else { 6mm }, y: 2.2mm),
-  align: (x, _) => if x == 0 { left } else { right },
-  stroke: (_, y) => if y == 0 { (bottom: 0.8pt + grijs) } else if y < totaalrij - 1 {
-    (bottom: 0.4pt + lijn)
-  } else if y == totaalrij { (top: 0.8pt + grijs) },
+  inset: (x, _) => (left: if x == 0 { 0mm } else { 7mm }, right: 0mm, y: 2.7mm),
+  align: (x, _) => if x < 2 { left } else { right },
+  stroke: (_, y) => if y == 0 { (bottom: dik) } else if y < totaalrij - 1 {
+    (bottom: dun)
+  } else if y == totaalrij { (top: dik) },
   table.header(
     repeat: true,
-    ..("Omschrijving", "Aantal", "Stukprijs", "Bedrag").map(kop => text(weight: "semibold", kop)),
+    ..("Aantal", "Omschrijving", "Stukprijs", "Bedrag").map(naam => text(weight: "semibold", naam)),
   ),
   ..cellen(f.regels.slice(0, splitsing)),
   table.footer(
     repeat: false,
     ..cellen(f.regels.slice(splitsing)),
-    table.cell(colspan: 3, align: right, text(weight: "bold", "Totaal")),
-    text(weight: "bold", f.totaal),
+    table.cell(colspan: 3, align: right, text(size: 12pt, weight: "semibold", "Totaal")),
+    text(size: 12pt, weight: "semibold", f.totaal),
   ),
 )
 
-#v(6mm)
-#f.vrijstellingstekst
+#v(4mm)
+#text(fill: grijs, f.vrijstellingstekst)
 
-#v(8mm)
-#block(breakable: false, {
-  text(weight: "semibold", "Betaalgegevens")
-  v(2mm, weak: true)
-  paren(
-    ("IBAN", eigen.iban),
-    ("Ten name van", eigen.tenaamstelling),
+// Payment details close the last page.
+#v(1fr)
+#let veld(naam, waarde) = {
+  label(naam)
+  v(1.8mm, weak: true)
+  text(weight: "medium", waarde)
+}
+#block(breakable: false, width: 100%, above: 10mm, stroke: (top: dik), inset: (top: 4mm), {
+  grid(
+    columns: (auto, 1fr, rechts),
+    column-gutter: 8mm,
+    veld("IBAN", eigen.iban),
+    veld("Ten name van", eigen.tenaamstelling),
+    // A credit note asks for no payment.
+    if not credit {
+      grid(
+        columns: (1fr, auto),
+        veld("Uiterlijk betalen op", f.vervaldatum),
+        if f.nummer != none { veld("Onder vermelding van", f.nummer) },
+      )
+    },
   )
+  if f.voettekst != "" {
+    v(5mm, weak: true)
+    text(size: 8.5pt, fill: grijs, f.voettekst)
+  }
 })
