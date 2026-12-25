@@ -5,6 +5,18 @@
 
 Eenvoudig factuurprogramma voor één Nederlandse ondernemer met de kleineondernemersregeling (KOR). Maak facturen en sla ze op als pdf, houd betalingen en kosten bij en zie je jaaromzet naast de KOR-grens.
 
+## Schermen
+
+Alle gegevens in deze afbeeldingen zijn verzonnen.
+
+![Facturenlijst met jaaromzet en KOR-grens](docs/screenshots/facturen.png)
+
+![Factuur opstellen](docs/screenshots/factuur.png)
+
+![Factuur als pdf](docs/screenshots/pdf.png)
+
+![Resultaat per jaar](docs/screenshots/resultaat.png)
+
 ## Installeren
 
 Download het installatiebestand bij [Releases](https://github.com/thendrich/uurtjefactuurtje/releases/latest) en start het. Voor Windows 10 en 11.
