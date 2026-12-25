@@ -17,7 +17,7 @@ pub enum Pagina {
 impl Pagina {
     pub fn adres(self) -> &'static str {
         match self {
-            Pagina::Broncode => "https://github.com/thendrich/uurtjefactuurtje",
+            Pagina::Broncode => "https://github.com/hakbijl/uurtjefactuurtje",
             Pagina::Kor => {
                 "https://ondernemersplein.overheid.nl/subsidies-en-regelingen/kleineondernemersregeling/"
             }
