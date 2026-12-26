@@ -2,6 +2,7 @@
 
 [![build](https://github.com/hakbijl/uurtjefactuurtje/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/hakbijl/uurtjefactuurtje/actions/workflows/windows.yml)
 [![coverage](https://github.com/hakbijl/uurtjefactuurtje/raw/badges/coverage.svg)](https://github.com/hakbijl/uurtjefactuurtje/actions/workflows/coverage.yml)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/hakbijl)
 
 Eenvoudig factuurprogramma voor één Nederlandse ondernemer met de kleineondernemersregeling (KOR). Maak facturen en sla ze op als pdf, houd betalingen en kosten bij en zie je jaaromzet naast de KOR-grens.
 
