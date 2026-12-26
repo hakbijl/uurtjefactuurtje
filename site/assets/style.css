@@ -1,0 +1,112 @@
+/* Colours follow src/style.css; Geist is the typeface of the invoice pdf. */
+@font-face {
+  font-family: "Geist";
+  src: url("fonts/Geist-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist";
+  src: url("fonts/Geist-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --tekst: #1d2329;
+  --zacht: #5b6670;
+  --rand: #d5dade;
+  --accent: #1f5f8b;
+  --accent-donker: #174a6d;
+  font-family: "Geist", system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  color: var(--tekst);
+  background: #fff;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); text-underline-offset: 0.15em; }
+:focus-visible { outline: 3px solid #e0b44a; outline-offset: 3px; }
+h1, h2 { font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+
+.knop {
+  display: inline-block;
+  padding: 0.7rem 1.2rem;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.knop:hover { background: var(--accent-donker); }
+
+/* Header: the sheet of paper hangs over the lower edge. */
+.kop { background: var(--accent); color: #fff; }
+.kop a { color: #fff; }
+.kop-binnen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
+  gap: 4rem;
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 0;
+}
+.intro { padding-bottom: 4.5rem; }
+.merk { margin: 0 0 4rem; font-weight: 600; }
+h1 { margin: 0 0 1.25rem; font-size: clamp(2.1rem, 4.6vw, 3.4rem); line-height: 1.08; }
+.intro p { max-width: 34rem; }
+.acties { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
+.kop .knop { background: #fff; color: var(--accent-donker); }
+.kop .knop:hover { background: #e8f0f6; }
+
+.factuur {
+  align-self: end;
+  margin-bottom: -5rem;
+  padding: 3rem 2.25rem 5rem;
+  background: #fff;
+  color: var(--tekst);
+  box-shadow: 0 2px 14px rgb(20 25 30 / 28%);
+}
+.factuur a { color: var(--accent); }
+.factuur-titel { margin: 0 0 2.5rem; font-size: 1.7rem; font-weight: 600; letter-spacing: -0.02em; }
+.factuur table { width: 100%; border-collapse: collapse; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.factuur th, .factuur td { padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; }
+.factuur tr > :last-child { padding-right: 0; text-align: right; white-space: nowrap; }
+.factuur thead th { border-bottom: 2px solid var(--tekst); font-weight: 600; }
+.factuur tbody tr + tr td { border-top: 1px solid var(--rand); }
+.factuur tfoot th, .factuur tfoot td { border-top: 1px solid var(--tekst); font-size: 1.15rem; font-weight: 600; }
+.factuur tfoot th { text-align: right; }
+.factuur-noot { margin: 1.5rem 0 0; color: var(--zacht); font-size: 0.95rem; }
+
+main { max-width: 70rem; margin: 0 auto; padding: 7rem 1.5rem 5rem; }
+main h2 { margin: 4.5rem 0 0.5rem; font-size: 1.7rem; line-height: 1.2; }
+main h2:first-child { margin-top: 0; }
+main p, main ol { max-width: 40rem; }
+main p:has(> img) { max-width: none; margin: 1.75rem 0 0; }
+main img { display: block; max-width: 100%; height: auto; border: 1px solid var(--rand); }
+main ol { padding-left: 1.3rem; }
+main li { margin-bottom: 0.5rem; }
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2.5rem;
+  max-width: 67rem;
+  margin: 0 auto;
+  padding: 1.25rem 0 3rem;
+  border-top: 1px solid var(--tekst);
+  color: var(--zacht);
+  font-size: 0.95rem;
+}
+footer p { margin: 0; }
+footer p:first-child { flex: 1 1 20rem; }
+
+@media (max-width: 70rem) { footer { margin: 0 1.5rem; } }
+@media (max-width: 52rem) {
+  .kop-binnen { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .merk { margin-bottom: 2.5rem; }
+  .intro { padding-bottom: 3rem; }
+  .factuur { padding: 2rem 1.25rem 2.5rem; }
+}

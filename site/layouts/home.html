@@ -1,0 +1,57 @@
+{{- $css := resources.Get "style.css" | minify | fingerprint -}}
+{{- $download := printf "%s/releases/latest" site.Params.repo -}}
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ site.Title }}: gratis facturen maken met de KOR</title>
+  <meta name="description" content="{{ site.Params.description }}">
+  <meta property="og:title" content="{{ site.Title }}">
+  <meta property="og:description" content="{{ site.Params.description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{ .Permalink }}">
+  <meta property="og:image" content="{{ "schermen/facturen.png" | absURL }}">
+  <link rel="canonical" href="{{ .Permalink }}">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
+</head>
+<body>
+  <header class="kop">
+    <div class="kop-binnen">
+      <div class="intro">
+        <p class="merk">{{ site.Title }}</p>
+        <h1>Facturen maken zonder btw en zonder abonnement</h1>
+        <p>Een eenvoudig Windows-programma voor ondernemers met de kleineondernemersregeling (KOR). Maak facturen als pdf en houd betalingen en kosten bij.</p>
+        <p class="acties">
+          <a class="knop" href="{{ $download }}">Downloaden voor Windows</a>
+          <a href="{{ site.Params.repo }}">Broncode op GitHub</a>
+        </p>
+      </div>
+      <!-- The price, set as an invoice from the program itself. -->
+      <div class="factuur">
+        <p class="factuur-titel">Wat het kost</p>
+        <table>
+          <thead><tr><th scope="col">Aantal</th><th scope="col">Omschrijving</th><th scope="col">Bedrag</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Uurtje Factuurtje</td><td>€ 0,00</td></tr>
+            <tr><td>12</td><td>Maanden gebruik</td><td>€ 0,00</td></tr>
+            <tr><td>0</td><td>Accounts aanmaken</td><td>€ 0,00</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row" colspan="2">Totaal</th><td>€ 0,00</td></tr></tfoot>
+        </table>
+        <p class="factuur-noot">Een <a href="{{ site.Params.koffie }}">kop koffie</a> mag, maar hoeft niet.</p>
+      </div>
+    </div>
+  </header>
+  <main>
+    {{ .Content }}
+    <p><a class="knop" href="{{ $download }}">Downloaden voor Windows</a></p>
+  </main>
+  <footer>
+    <p>De gegevens in de afbeeldingen zijn verzonnen.</p>
+    <p><a href="{{ site.Params.repo }}/issues">Probleem melden</a></p>
+    <p><a href="{{ site.Params.repo }}/blob/main/LICENSE">MIT-licentie</a></p>
+  </footer>
+</body>
+</html>
