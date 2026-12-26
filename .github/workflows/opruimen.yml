@@ -1,0 +1,25 @@
+name: cleanup
+
+# Deletes finished workflow runs older than 30 days.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  runs:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete old runs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ids=$(gh run list --status completed --created "<$(date -d '30 days ago' +%F)" \
+            --limit 500 --json databaseId --jq '.[].databaseId')
+          for id in $ids; do
+            gh run delete "$id"
+          done
