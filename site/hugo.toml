@@ -27,4 +27,17 @@ disableKinds = ["taxonomy", "term", "rss", "section"]
 [[module.mounts]]
   source = "../kern/fonts"
   target = "static/fonts"
-  files = ["Geist-Regular.ttf", "Geist-SemiBold.ttf", "Geist-OFL.txt"]
+  files = ["Inter-Regular.ttf", "Inter-SemiBold.ttf", "OFL.txt"]
+
+# Every plan gets the same column; that is the point.
+[params.plannen]
+  namen = ["Uurtje", "Factuurtje", "Uurtje Factuurtje"]
+  regels = [
+    ["Prijs per maand", "€ 0,00"],
+    ["Facturen als pdf", "Ja"],
+    ["Betalingen en kosten", "Ja"],
+    ["Omzet naast de KOR-grens", "Ja"],
+    ["Overnemen uit Moneybird", "Ja"],
+    ["Account nodig", "Nee"],
+    ["Internet nodig", "Nee"],
+  ]

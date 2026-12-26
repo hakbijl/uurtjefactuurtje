@@ -17,41 +17,42 @@
   <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
 </head>
 <body>
-  <header class="kop">
-    <div class="kop-binnen">
-      <div class="intro">
-        <p class="merk">{{ site.Title }}</p>
-        <h1>Facturen maken zonder btw en zonder abonnement</h1>
-        <p>Een eenvoudig Windows-programma voor ondernemers met de kleineondernemersregeling (KOR). Maak facturen als pdf en houd betalingen en kosten bij.</p>
-        <p class="acties">
-          <a class="knop" href="{{ $download }}">Downloaden voor Windows</a>
-          <a href="{{ site.Params.repo }}">Broncode op GitHub</a>
-        </p>
-      </div>
-      <!-- The price, set as an invoice from the program itself. -->
-      <div class="factuur">
-        <p class="factuur-titel">Wat het kost</p>
-        <table>
-          <thead><tr><th scope="col">Aantal</th><th scope="col">Omschrijving</th><th scope="col">Bedrag</th></tr></thead>
-          <tbody>
-            <tr><td>1</td><td>Uurtje Factuurtje</td><td>€ 0,00</td></tr>
-            <tr><td>12</td><td>Maanden gebruik</td><td>€ 0,00</td></tr>
-            <tr><td>0</td><td>Accounts aanmaken</td><td>€ 0,00</td></tr>
-          </tbody>
-          <tfoot><tr><th scope="row" colspan="2">Totaal</th><td>€ 0,00</td></tr></tfoot>
-        </table>
-        <p class="factuur-noot">Een <a href="{{ site.Params.koffie }}">kop koffie</a> mag, maar hoeft niet.</p>
-      </div>
+  <header>
+    <div class="binnen">
+      <span class="merk">{{ site.Title }}</span>
+      <nav><a href="#plannen">Plannen</a> <a href="{{ site.Params.repo }}">GitHub</a></nav>
     </div>
   </header>
-  <main>
+  <main class="binnen">
+    <h1>Facturen maken met de KOR</h1>
+    <p>Eenvoudig factuurprogramma voor één ondernemer met de kleineondernemersregeling.</p>
+    <p><a class="knop" href="{{ $download }}">Downloaden</a></p>
+    <p class="zacht">Voor Windows 10 en 11. Windows kan waarschuwen omdat het bestand niet ondertekend is; kies dan "Meer informatie" en "Toch uitvoeren".</p>
+
     {{ .Content }}
-    <p><a class="knop" href="{{ $download }}">Downloaden voor Windows</a></p>
+
+    <h2 id="plannen">Plannen</h2>
+    <p>Kies het plan dat bij je past. Ze zijn alle drie hetzelfde.</p>
+    {{- with site.Params.plannen }}
+    {{- $namen := .namen }}
+    <table>
+      <thead>
+        <tr><td></td>{{ range $namen }}<th scope="col">{{ . }}</th>{{ end }}</tr>
+      </thead>
+      <tbody>
+        {{- range $regel := .regels }}
+        <tr><th scope="row">{{ index $regel 0 }}</th>{{ range $namen }}<td>{{ index $regel 1 }}</td>{{ end }}</tr>
+        {{- end }}
+        <tr><td></td>{{ range $namen }}<td><a href="{{ $download }}" aria-label="Kies {{ . }}">Kies</a></td>{{ end }}</tr>
+      </tbody>
+    </table>
+    {{- end }}
   </main>
-  <footer>
-    <p>De gegevens in de afbeeldingen zijn verzonnen.</p>
-    <p><a href="{{ site.Params.repo }}/issues">Probleem melden</a></p>
-    <p><a href="{{ site.Params.repo }}/blob/main/LICENSE">MIT-licentie</a></p>
+  <footer class="binnen">
+    <span>Gegevens in de afbeeldingen zijn verzonnen.</span>
+    <a href="{{ site.Params.repo }}/issues">Probleem melden</a>
+    <a href="{{ site.Params.repo }}/blob/main/LICENSE">MIT-licentie</a>
+    <a href="{{ site.Params.koffie }}">Buy Me a Coffee</a>
   </footer>
 </body>
 </html>
