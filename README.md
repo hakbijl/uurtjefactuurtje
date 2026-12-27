@@ -6,6 +6,8 @@
 
 Eenvoudig factuurprogramma voor één Nederlandse ondernemer met de kleineondernemersregeling (KOR). Maak facturen en sla ze op als pdf, houd betalingen en kosten bij en zie je jaaromzet naast de KOR-grens.
 
+Website: [hakbijl.github.io/uurtjefactuurtje](https://hakbijl.github.io/uurtjefactuurtje/)
+
 ## Schermen
 
 Alle gegevens in deze afbeeldingen zijn verzonnen.
