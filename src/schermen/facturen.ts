@@ -93,7 +93,7 @@ async function omzetBlok(
     el(
       "p",
       { class: "toelichting" },
-      "Kreeg je geld zonder factuur, zoals een aanbetaling? Dat staat hier niet bij; tel het zelf mee.",
+      "Kreeg je geld zonder factuur, zoals een aanbetaling? Dat staat hier niet bij, dus tel het zelf mee.",
     ),
   );
   return blok;

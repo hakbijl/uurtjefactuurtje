@@ -57,12 +57,12 @@ function moneybirdBlok(): HTMLElement {
     el(
       "p",
       {},
-      "Kom je van Moneybird? Exporteer daar je administratie, één zipbestand per jaar. Kies hier de bestanden; je kunt meerdere jaren tegelijk kiezen.",
+      "Kom je van Moneybird? Exporteer daar je administratie, één zipbestand per jaar. Kies die bestanden hier. Meerdere jaren tegelijk mag.",
     ),
     el(
       "p",
       { class: "toelichting" },
-      "Je klanten, verstuurde facturen en kosten vanaf 2020 komen dan hierin. Vul eerst je eigen gegevens hierboven in: die komen op de pdf van de overgenomen facturen. Een jaar dat hier al facturen of kosten heeft, wordt niet overgenomen.",
+      "Je klanten, verstuurde facturen en kosten vanaf 2020 komen dan hier te staan. Vul eerst hierboven je eigen gegevens in, want die komen op de pdf van elke overgenomen factuur. Een jaar waarvan hier al facturen of kosten staan, kun je niet overnemen.",
     ),
     el(
       "p",
@@ -76,7 +76,7 @@ function moneybirdBlok(): HTMLElement {
           }
           if (voorbeeld.jaren.length === 0) {
             await meld("Niets over te nemen uit Moneybird", [
-              "Geen van de gekozen jaren kan worden overgenomen.",
+              "Je kunt geen van de gekozen jaren overnemen.",
               ...voorbeeld.afgewezen.map(afwijzingTekst),
             ]);
             return;
@@ -104,13 +104,13 @@ function voorbeeldTeksten(voorbeeld: Voorbeeld): string[] {
   const niet =
     voorbeeld.afgewezen.length === 0
       ? []
-      : ["Kan niet worden overgenomen:", ...voorbeeld.afgewezen.map(afwijzingTekst)];
+      : ["Dit kun je niet overnemen:", ...voorbeeld.afgewezen.map(afwijzingTekst)];
   return [
-    "Kan worden overgenomen:",
+    "Dit kun je overnemen:",
     ...voorbeeld.jaren.map(jaarTekst),
     `${aantal(voorbeeld.nieuwe_klanten, "nieuwe klant", "nieuwe klanten")}.`,
     ...niet,
-    "Eerst wordt een kopie van je gegevens gemaakt.",
+    "Het programma maakt eerst een kopie van je gegevens.",
   ];
 }
 

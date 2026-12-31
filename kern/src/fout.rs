@@ -26,7 +26,7 @@ pub enum Fout {
     #[error("Databasefout: {0}")]
     Db(#[from] rusqlite::Error),
 
-    #[error("Bijwerken van de database naar schemaversie {versie} is mislukt: {bron}")]
+    #[error("De database bijwerken naar schemaversie {versie} is mislukt: {bron}")]
     Migratie {
         versie: i64,
         #[source]
@@ -67,11 +67,11 @@ pub enum Fout {
     #[error("{}", waarschuwingen(.0))]
     BevestigingNodig(Vec<Melding>),
 
-    #[error("Een verstuurde factuur kan niet worden gewijzigd.")]
+    #[error("Een verstuurde factuur kun je niet meer wijzigen.")]
     Onveranderlijk,
 
     #[error(
-        "Alleen de laatste verstuurde factuur van een jaar kan worden verwijderd. \
+        "Je kunt alleen de laatste verstuurde factuur van een jaar verwijderen. \
          Draai deze factuur terug met een creditfactuur."
     )]
     NietLaatsteFactuur,
@@ -86,8 +86,8 @@ pub enum Fout {
     NietGevonden { wat: &'static str, id: i64 },
 
     #[error(
-        "Deze klant staat op een factuur en kan niet worden verwijderd. \
-         Archiveer de klant in plaats daarvan."
+        "Deze klant staat op een factuur, dus verwijderen kan niet. \
+         Archiveren kan wel."
     )]
     KlantInGebruik,
 
@@ -97,9 +97,9 @@ pub enum Fout {
     #[error("Onverwachte waarde in de database: {0}")]
     OngeldigeOpslag(String),
 
-    #[error("De pdf kon niet worden gemaakt: {0}")]
+    #[error("De pdf maken lukte niet: {0}")]
     Pdf(String),
-    #[error("De Moneybird-export kan niet worden overgenomen. {}", .0.join(" "))]
+    #[error("De Moneybird-export overnemen lukte niet. {}", .0.join(" "))]
     Moneybird(Vec<String>),
 
     #[error("Interne fout: {0}. Start het programma opnieuw.")]

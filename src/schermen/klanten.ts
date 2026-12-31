@@ -116,7 +116,7 @@ function klantRij(klant: Klant, opnieuw: () => Promise<void>): HTMLTableRowEleme
       knop("Verwijderen", "klein gevaar", async () => {
         const zeker = await bevestig(
           "Klant verwijderen?",
-          [`${klant.naam} wordt verwijderd. Dit kun je niet ongedaan maken.`],
+          [`Je verwijdert ${klant.naam}. Dit kun je niet ongedaan maken.`],
           "Verwijderen",
         );
         if (zeker) {

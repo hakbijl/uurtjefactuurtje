@@ -46,7 +46,7 @@ pub fn app_versie(app: tauri::AppHandle) -> String {
 pub fn open_pagina(app: tauri::AppHandle, pagina: Pagina) -> Result<(), Fout> {
     app.opener()
         .open_url(pagina.adres(), None::<&str>)
-        .map_err(|fout| Fout::Intern(format!("de pagina kon niet worden geopend: {fout}")))
+        .map_err(|fout| Fout::Intern(format!("de pagina openen lukte niet: {fout}")))
 }
 
 /// The amount in standard notation ("1.000,00"), or `None` when it is no amount.
@@ -376,7 +376,7 @@ pub fn bon_bekijken(app: tauri::AppHandle, staat: State<'_, Staat>, id: i64) -> 
     let pad = kosten::schrijf_bon(&*db(&staat)?, id, &map)?;
     app.opener()
         .open_path(pad.to_string_lossy(), None::<&str>)
-        .map_err(|fout| Fout::Intern(format!("de bon kon niet worden geopend: {fout}")))
+        .map_err(|fout| Fout::Intern(format!("de bon openen lukte niet: {fout}")))
 }
 
 #[tauri::command]

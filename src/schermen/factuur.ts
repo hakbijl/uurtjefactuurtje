@@ -110,7 +110,7 @@ async function toonEditor(
       !mislukt ||
       bevestig(
         "Factuur niet bewaard",
-        ["Je laatste wijzigingen konden niet worden bewaard. Wil je deze factuur toch verlaten?"],
+        ["Je laatste wijzigingen zijn niet bewaard. Wil je deze factuur toch verlaten?"],
         "Toch verlaten",
       )
     );
@@ -472,7 +472,7 @@ async function toonEditor(
       meldingen.length === 0 ? "Factuur als verstuurd markeren?" : "Let op",
       [
         ...meldingen.map((melding) => metLink(melding.tekst, melding.link)),
-        "De factuur krijgt een nummer en ligt daarna vast. Daarna kies je waar je de pdf opslaat.",
+        "De factuur krijgt een nummer en je kunt hem daarna niet meer wijzigen. Je kiest nog wel waar je de pdf opslaat.",
       ],
       meldingen.length === 0 ? "Markeren als verstuurd" : "Toch markeren als verstuurd",
     );
@@ -498,7 +498,7 @@ async function toonEditor(
     }
     const zeker = await bevestig(
       "Concept verwijderen?",
-      ["Dit concept wordt verwijderd. Dit kun je niet ongedaan maken."],
+      ["Een verwijderd concept krijg je niet terug."],
       "Verwijderen",
     );
     if (!zeker) {
@@ -553,7 +553,7 @@ async function pdfMelding(id: number): Promise<string> {
     if (opgeslagen !== null) {
       return opgeslagen.geopend
         ? `Pdf opgeslagen: ${opgeslagen.pad}`
-        : `Pdf opgeslagen: ${opgeslagen.pad}. Openen lukte niet; open hem zelf.`;
+        : `Pdf opgeslagen: ${opgeslagen.pad}. Openen lukte niet, dus open hem zelf.`;
     }
   } catch (fout) {
     await toonFout("Pdf niet opgeslagen", fout);
@@ -622,7 +622,7 @@ function toonDefinitief(
       knop("Betaling ongedaan maken", "", async () => {
         const zeker = await bevestig(
           "Betaling ongedaan maken?",
-          [`De betaaldatum ${factuur.betaald_op ?? ""} wordt verwijderd.`],
+          [`De betaaldatum ${factuur.betaald_op ?? ""} verdwijnt en de factuur staat weer op niet betaald.`],
           "Ongedaan maken",
         );
         if (zeker) {
