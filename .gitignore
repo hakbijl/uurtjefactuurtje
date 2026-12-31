@@ -5,6 +5,3 @@ src-tauri/gen/schemas
 *.log
 *.local
 .DS_Store
-site/public
-site/resources
-.hugo_build.lock
