@@ -26,7 +26,7 @@ Download het installatiebestand bij [Releases](https://github.com/hakbijl/uurtje
 
 ## Gegevens
 
-Alles staat in één bestand op je eigen pc; het pad staat in Instellingen. Het programma maakt geen verbinding met internet.
+Alles staat in één bestand op je eigen pc; het pad staat in Instellingen. Het programma stuurt je gegevens nergens heen.
 
 Kom je van Moneybird? Neem je klanten, facturen en kosten over via Instellingen › Overnemen uit Moneybird.
 

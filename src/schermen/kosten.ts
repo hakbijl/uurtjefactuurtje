@@ -106,7 +106,7 @@ function kostRij(kost: Kost, opnieuw: () => Promise<void>): HTMLTableRowElement 
       knop("Bon verwijderen", "klein", async () => {
         const zeker = await bevestig(
           "Bon verwijderen?",
-          [`De bon bij ${kost.omschrijving} wordt verwijderd.`],
+          [`Je verwijdert de bon bij ${kost.omschrijving}.`],
           "Verwijderen",
         );
         if (zeker) {
@@ -136,7 +136,7 @@ function kostRij(kost: Kost, opnieuw: () => Promise<void>): HTMLTableRowElement 
       const zeker = await bevestig(
         "Kosten verwijderen?",
         [
-          `${kost.omschrijving} (${kost.bedrag}) wordt verwijderd${kost.bon === null ? "" : ", met de bon"}. Dit kun je niet ongedaan maken.`,
+          `Je verwijdert ${kost.omschrijving} (${kost.bedrag})${kost.bon === null ? "" : ", met de bon"}. Dit kun je niet ongedaan maken.`,
         ],
         "Verwijderen",
       );

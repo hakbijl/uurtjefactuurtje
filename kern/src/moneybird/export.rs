@@ -111,12 +111,12 @@ pub fn lees(pad: &Path) -> Result<Jaarexport, Vec<String>> {
     })?;
     if jaar < EERSTE_JAAR {
         return Err(vec![format!(
-            "Jaren vóór {EERSTE_JAAR} worden niet overgenomen: de kleineondernemersregeling \
+            "Jaren vóór {EERSTE_JAAR} kun je niet overnemen: de kleineondernemersregeling \
              (KOR) zonder btw bestaat pas sinds {EERSTE_JAAR}."
         )]);
     }
-    let bestand_open = File::open(pad)
-        .map_err(|fout| vec![format!("Het bestand kan niet worden geopend ({fout}).")])?;
+    let bestand_open =
+        File::open(pad).map_err(|fout| vec![format!("Het bestand openen lukte niet ({fout}).")])?;
     let mut zip =
         ZipArchive::new(bestand_open).map_err(|_| vec!["Dit is geen zip-bestand.".to_string()])?;
     let mut lees_blad = |map: &str| lees_blad(&mut zip, map);
@@ -229,7 +229,7 @@ fn lees_blad<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>, map: &str) -> Res
         .ok_or_else(|| format!("De map {map} ontbreekt. Is dit een jaarexport van Moneybird?"))?;
     let bestand = zip
         .by_name(&naam)
-        .map_err(|fout| format!("{naam} kan niet worden gelezen ({fout})."))?;
+        .map_err(|fout| format!("{naam} lezen lukte niet ({fout})."))?;
     if bestand.size() > MAX_BLAD_BYTES {
         return Err(format!("{naam} is te groot."));
     }
@@ -237,7 +237,7 @@ fn lees_blad<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>, map: &str) -> Res
     bestand
         .take(MAX_BLAD_BYTES + 1)
         .read_to_end(&mut inhoud)
-        .map_err(|fout| format!("{naam} kan niet worden gelezen ({fout})."))?;
+        .map_err(|fout| format!("{naam} lezen lukte niet ({fout})."))?;
     if inhoud.len() as u64 > MAX_BLAD_BYTES {
         return Err(format!("{naam} is te groot."));
     }

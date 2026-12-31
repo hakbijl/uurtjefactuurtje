@@ -726,7 +726,7 @@ fn zegt_per_bestand_waarom_het_niet_kan() {
             (
                 Some(2019),
                 "bedrijf_2019.zip",
-                "Jaren vóór 2020 worden niet overgenomen: de kleineondernemersregeling (KOR) \
+                "Jaren vóór 2020 kun je niet overnemen: de kleineondernemersregeling (KOR) \
                  zonder btw bestaat pas sinds 2020."
                     .to_string()
             ),
