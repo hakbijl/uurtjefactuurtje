@@ -76,9 +76,20 @@ body {
 }
 
 #navigatie .merk {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   color: var(--nav-merk);
   font-weight: 700;
+  white-space: nowrap;
   padding: 0.25rem 0.75rem 1rem;
+}
+
+#navigatie .merk svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
 }
 
 #navigatie button {
